@@ -8,12 +8,15 @@ You say what's on a button, and the program says what it does. Every screen work
 voice, and every screen also works by tapping. It's for anyone who would rather talk
 than tap: people who can't use their hands, and people whose hands are busy.
 
-**This is an early version,** in English, with two games against the computer:
+**This is an early version,** in English, with three games against the computer:
 
 - **Four in a row.** Say a number from one to seven.
 - **Checkers** (American checkers, also called English draughts). Say the square a piece
   is on and the square it goes to: "eleven fifteen". Every dark square shows its number,
   the way checkers books number them.
+- **Backgammon.** The program rolls and says the dice. Say the point a checker is on and
+  the point it goes to: "thirteen eight". "Bar" comes in from the bar, and "six off" bears
+  a checker off. Single games, with no doubling cube.
 
 ## Run it
 
@@ -51,6 +54,9 @@ browser's console: `verbalHeard("four")`.
       computer.js         the computer player
       FourInARow.vue      the screens (Checkers.vue)
     src/text/numbers.js numbers said and heard ("twenty two")
+    src/games/backgammon/   the same three files, and
+      heard.js            what the player said, as points, "bar" and "off"
+      grebe.js, grebeWorker.js   asking Grebe, which runs in a worker
     src/text/text.js    everything shown and said goes through t(), ready for translation
     src/views/          the start screen and the menu
 
@@ -70,6 +76,21 @@ yet.)
    And watch for words that sound alike: "to" and "two" can't be told apart, so
    checkers listens only for "two" and works out which was meant (`numbers.js`).
 5. A line in `src/views/MenuView.vue` and in `src/App.vue`.
+
+### Backgammon: the dice and the computer player
+
+**The dice are fair, and you can check.** They come from the browser's own source of
+randomness, with no number more likely than another (`rollDie` in
+`src/games/backgammon/rules.js`, and a test that counts 60,000 rolls). All the rolls of a
+game are made when it starts, so taking a move back can't change what comes next.
+
+**The computer.** Easy is a simple player written here. **Medium and Hard are played by
+[Grebe](https://backgammondb.com), by BackgammonDB,** a strong engine with a trained
+neural network, under the MIT license. It is fetched when one of those levels is first
+chosen (about 8 MB) and runs on the player's own device. If it can't be fetched, the
+simple player plays and the screen says so. Grebe's license and notices are published
+with the program, under `grebe/`; its notices describe how one part of it was written
+apart from GPL code, and the limits of that.
 
 ### The checkers rules, as built
 
@@ -98,4 +119,7 @@ The program is MIT licensed (`LICENSE`).
   change the words listened for without starting again). The same file as in Verbal Chess.
 - The Vosk speech models (downloaded, not in the repository): Apache 2.0, from
   [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models).
+- Backgammon's Medium and Hard levels: [Grebe](https://github.com/chalkstreamdev/grebe) by
+  BackgammonDB, MIT, built on HedgeHog (Eran Lambooij, MIT) and PureTD (Alex Strehl, MIT).
+  It is an npm dependency, not copied into this repository.
 - `src/voice/`: worked out in [Verbal Chess](https://github.com/verbalchess/verbalchess.github.io).

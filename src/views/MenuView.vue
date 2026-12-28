@@ -24,10 +24,11 @@ const emit = defineEmits(["open"])
 const choices = [
   { label : "Four in a Row", action : () => emit("open", "fourinarow") },
   { label : "Checkers", action : () => emit("open", "checkers") },
+  { label : "Backgammon", action : () => emit("open", "backgammon") },
 ]
 useChoices(() => choices)
 
-onMounted(() => say(t("Verbal Games. Say: four in a row, or checkers.")))
+onMounted(() => say(t("Verbal Games. Say: four in a row, checkers, or backgammon.")))
 </script>
 
 <style scoped>
