@@ -1,5 +1,5 @@
 <!-- What's New: the announcements in news.js, newest first. The ones not seen before
-     are marked, and read aloud. -->
+     are marked. Say reads them aloud; nothing long is said without being asked. -->
 <template>
   <div class="screen">
     <TopLine :title="t('What\'s New')" @done="done" />
@@ -24,6 +24,8 @@ import { say, stopSpeaking, voice } from "../voice/voice.js"
 import { useChoices } from "../voice/useChoices.js"
 import { t } from "../text/text.js"
 import { NEWS, unseenNews, markNewsSeen } from "../news.js"
+import { showExplain } from "../explain/explain.js"
+import { NEWS_PAGES } from "../explain/pages.js"
 
 const emit = defineEmits(["done"])
 const fresh = unseenNews().map((item) => item.id)
@@ -32,19 +34,24 @@ markNewsSeen()
 const paragraphs = (item) => t(item.text).split(/\n\s*\n/)
 const dateOf = (item) => new Date(item.date + "T12:00:00").toLocaleDateString(voice.lang, { year : "numeric", month : "long", day : "numeric" })
 
-// read aloud: what is new to this player, or the latest when all of it was seen
-function read() {
-  stopSpeaking()
+// Say: read aloud, only when asked. What is new to this player, or the latest when all of it was seen.
+function sayNews() {
+  if (voice.speaking)
+    return stopSpeaking()
   const items = fresh.length ? NEWS.filter((item) => fresh.includes(item.id)) : NEWS.slice(0, 1)
-  say(t("What's new.") + " " + items.map((item) => t(item.title) + ". " + paragraphs(item).join(" ")).join(" ") + " " + t("Say done to go back."))
+  say(items.map((item) => t(item.title) + ". " + paragraphs(item).join(" ")).join(" "))
 }
 const done = () => { stopSpeaking(); emit("done") }
+function explain() {
+  stopSpeaking()
+  showExplain(t("What's New"), NEWS_PAGES)
+}
 const tools = [
-  { label : "Repeat", action : read },
-  { label : "Explain", words : ["explain", "help"], action : () => say(t("This is the news about Verbal Games, the newest first. Repeat reads it again. Done goes back.")) },
+  { label : "Say", action : sayNews },
+  { label : "Explain", words : ["explain", "help"], action : explain },
 ]
 useChoices(() => [...tools, { label : "Done", action : done }, { label : "Back", action : done }])
-onMounted(read)
+onMounted(() => say(t("What's new.")))
 </script>
 
 <style scoped>

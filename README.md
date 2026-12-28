@@ -63,6 +63,7 @@ browser's console: `verbalHeard("four")`.
     src/components/     what every screen is made of: TopLine (<Done), GameMenu,
                         ChoicesScreen (preferences), VoiceLine, StartControls
     src/saved.js        what is kept on the device for the next visit
+    src/explain/        the Explain pages: how they are written, shown, and the shared ones
     src/news.js         the announcements shown in What's New
 
 **A game never knows who listens and speaks.** It tells `voice.js` which phrases it
@@ -88,9 +89,17 @@ yet.)
   back to the program. Changing the game's preferences drops it. Nothing is sent
   anywhere: it is all in the browser's storage, under `verbalgames` and each game's name.
 - **What's New** shows the announcements in `src/news.js`. Adding one there publishes it.
+- **Explain opens pages to read,** as in Verbal Chess (`src/explain/`): Next and Back
+  when there is more than one, and Say to hear a page. The words a player can say are
+  written encoded, between tildes (`~Undo~`, `~11~`), and filled in from the same table
+  as the buttons, so a page can't disagree with what the program listens for, in any
+  language. A paragraph can be for voice players only, or for those who tap.
+- **Nothing long is said without being asked.** The device's voices are for a move or a
+  few words. Pages and news are read aloud only with Say. (Learn's steps are spoken:
+  that is what Learn is.)
 
 A new game copies this shape: its `.vue` file uses `GameMenu` and `ChoicesScreen`, keeps
-its unfinished game with `store()`, and has an `explain()` for each of its screens.
+its unfinished game with `store()`, and has an `explainPages.js` for its play screen.
 
 ### Learn: how to play, for each game
 

@@ -22,10 +22,12 @@
 <script setup>
 import { onMounted } from "vue"
 import VoiceLine from "../components/VoiceLine.vue"
-import { say } from "../voice/voice.js"
+import { say, stopSpeaking } from "../voice/voice.js"
 import { useChoices } from "../voice/useChoices.js"
 import { t } from "../text/text.js"
 import { unseenNews } from "../news.js"
+import { showExplain } from "../explain/explain.js"
+import { MAIN_PAGES } from "../explain/pages.js"
 
 const emit = defineEmits(["open"])
 const news = unseenNews().length > 0
@@ -43,10 +45,11 @@ const tools = [
 useChoices(() => [...games, ...tools])
 
 function explain() {
-  say(t("Say the name of a game, or tap it. Each game has Play, Learn and its own Preferences. Preferences on this screen is for the whole program. What's new has the latest news. On every screen, say explain to hear what you can do, and done to go back."))
+  stopSpeaking()
+  showExplain(t("Verbal Games"), MAIN_PAGES)
 }
 
-onMounted(() => say(t("Verbal Games. Say: four in a row, checkers, or backgammon.") + (news ? " " + t("There is news: say what's new.") : "")))
+onMounted(() => say(t("Verbal Games. Say: four in a row, checkers, or backgammon.") + (news ? " " + t("There is news.") : "")))
 </script>
 
 <style scoped>

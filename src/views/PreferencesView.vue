@@ -47,6 +47,8 @@ import { voice, say, stopSpeaking, setUseVoice, canListen } from "../voice/voice
 import { problemText } from "../voice/problemText.js"
 import { useChoices } from "../voice/useChoices.js"
 import { t } from "../text/text.js"
+import { showExplain } from "../explain/explain.js"
+import { PREFERENCES_PAGES } from "../explain/pages.js"
 
 const emit = defineEmits(["done", "landing"])
 const EMAIL = "henry@chessvis.com"
@@ -61,7 +63,7 @@ async function useVoice(on) {
   stopSpeaking()
   await setUseVoice(on)
   if (!on)
-    say(t("Tap only. I have stopped listening, and I still speak."))
+    say(t("Tap only."))
   else if (voice.status == "ready")
     say(t("I'm listening."))
 }
@@ -76,8 +78,8 @@ const groups = computed(() => [
 
 const pages = [
   { label : "Show Landing Page", action : () => { stopSpeaking(); emit("landing") } },
-  { label : "Keep in Touch", action : () => { section.value = "touch"; say(t("Keep in touch. Tell me what works, what doesn't, and which game you would like next. Say send email, or done.")) } },
-  { label : "About", action : () => { section.value = "about"; say(t("About Verbal Games. Free, no ads, no registration, and open source. What it is made with is on the screen. Say done to go back.")) } },
+  { label : "Keep in Touch", action : () => { section.value = "touch"; say(t("Keep in touch.")) } },
+  { label : "About", action : () => { section.value = "about"; say(t("About.")) } },
 ]
 function sendEmail() {
   window.location.href = "mailto:" + EMAIL + "?subject=" + encodeURIComponent("Verbal Games")
@@ -87,7 +89,8 @@ function showMain() {
   say(t("Preferences."))
 }
 function explain() {
-  say(t("Use voice: I listen for what is on the buttons. Tap only: I stop listening, and still speak. Show landing page is the page you saw the first time. Keep in touch is how to write to me. About says what the program is made with. A game's level is in that game's own preferences."))
+  stopSpeaking()
+  showExplain(t("Preferences"), PREFERENCES_PAGES)
 }
 const done = () => { stopSpeaking(); emit("done") }
 const back = (action) => [{ label : "Done", action }, { label : "Back", action }]
@@ -96,7 +99,7 @@ useChoices(() => section.value == "touch" ? [{ label : "Send Email", action : se
   : [...groups.value.flatMap((group) => group.options), ...pages,
      { label : "Explain", words : ["explain", "help"], action : explain }, ...back(done)])
 
-onMounted(() => say(t("Preferences. Say what you want, or say done.")))
+onMounted(() => say(t("Preferences.")))
 </script>
 
 <style scoped>

@@ -69,7 +69,7 @@ const done = () => { stopSpeaking(); emit("done") }
 useChoices(() => props.again ? [{ label : "Done", action : done }, { label : "Back", action : done }] : [])
 onMounted(() => {
   if (props.again)
-    say(t("Verbal Games: board games you play by talking. This page is for reading. Say done to go back."))
+    say(t("Verbal Games."))
 })
 </script>
 

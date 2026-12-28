@@ -50,6 +50,9 @@ import GameMenu from "../../components/GameMenu.vue"
 import ChoicesScreen from "../../components/ChoicesScreen.vue"
 import TopLine from "../../components/TopLine.vue"
 import { load, store } from "../../saved.js"
+import { showExplain } from "../../explain/explain.js"
+import { gameMenuPages, gamePreferencesPages, LEARN_PAGES } from "../../explain/pages.js"
+import { PLAY_PAGES } from "./explainPages.js"
 import { say, stopSpeaking } from "../../voice/voice.js"
 import { useChoices } from "../../voice/useChoices.js"
 import { t, listOf, numberPhrase, numberVocabulary, numbersHeard } from "../../text/text.js"
@@ -372,16 +375,11 @@ function describeBoard() {
   return parts.join(" ")
 }
 
-// Explain: what this screen is for and what can be said on it
+// Explain: this screen's pages (explain/explain.js)
 function explain() {
-  if (phase.value == "menu")
-    say(t("Play starts a game against me, or goes back to the one you left. Learn teaches how to play, a step at a time. Preferences has the level and who goes first. Done goes back to the list of games."))
-  else if (phase.value == "prefs")
-    say(t("Say or tap what you want: the level is how well I play. It is kept for next time. Then say done."))
-  else if (phase.value == "learn")
-    say(t("This is how to play, one step at a time. Do what the step asks. Say next to go on, back for the step before, repeat to hear it again, or done to leave."))
-  else
-    say(t("Say the number of a piece, then the number of the square it goes to. When you can jump, you must. Undo takes back your last move. Repeat says the last thing again. Board describes the board. New game starts over. Done leaves, and the game is kept."))
+  stopSpeaking()
+  showExplain(t("Checkers"), phase.value == "menu" ? gameMenuPages(true) : phase.value == "prefs" ? gamePreferencesPages(true)
+    : phase.value == "learn" ? LEARN_PAGES : PLAY_PAGES)
 }
 
 // ---- the board as shown: the player's side is at the bottom
@@ -464,7 +462,7 @@ function showMenu() {
 }
 function showPreferences() {
   phase.value = "prefs"
-  say(t("Preferences. {0}. {1} Say what you want to change, or say done.", t(LEVEL_LABEL[level.value]),
+  say(t("Preferences. {0}. {1}", t(LEVEL_LABEL[level.value]),
         playerStarts.value ? t("You go first.") : t("I go first.")))
 }
 const DONE = (action) => [{ label : "Done", action }, { label : "Back", action }]

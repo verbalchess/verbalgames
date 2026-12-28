@@ -81,6 +81,9 @@ import GameMenu from "../../components/GameMenu.vue"
 import ChoicesScreen from "../../components/ChoicesScreen.vue"
 import TopLine from "../../components/TopLine.vue"
 import { load, store } from "../../saved.js"
+import { showExplain } from "../../explain/explain.js"
+import { gameMenuPages, gamePreferencesPages, LEARN_PAGES } from "../../explain/pages.js"
+import { PLAY_PAGES } from "./explainPages.js"
 import { say, stopSpeaking } from "../../voice/voice.js"
 import { useChoices } from "../../voice/useChoices.js"
 import { t, listOf, numberPhrase, numberVocabulary } from "../../text/text.js"
@@ -544,16 +547,11 @@ function describeBoard() {
 
 const sayDice = () => say(playersTurn.value ? t("You rolled {0}.", rollWords(roll.value)) + (made.value.length ? " " + leftToPlay() : "") : t("It isn't your turn."))
 const sayPips = () => say(t("You have {0} to go, and I have {1}.", pips(PLAYER), pips(COMPUTER)))
-// Explain: what this screen is for and what can be said on it
+// Explain: this screen's pages (explain/explain.js)
 function explain() {
-  if (phase.value == "menu")
-    say(t("Play starts a game against me, or goes back to the one you left. Learn teaches how to play, a step at a time. Preferences has the level. Done goes back to the list of games."))
-  else if (phase.value == "prefs")
-    say(t("Say or tap the level you want: it is how well I play. It is kept for next time. Then say done."))
-  else if (phase.value == "learn")
-    say(t("This is how to play, one step at a time. Do what the step asks. Say next to go on, back for the step before, repeat to hear it again, or done to leave."))
-  else
-    say(t("Say the point a checker is on, then the point it goes to. From the bar, say bar. To take a checker off, say its point, then off. You can also say dice, or pips. Undo takes back your last step. Repeat says the last thing again. Board describes the board. New game starts over. Done leaves, and the game is kept."))
+  stopSpeaking()
+  showExplain(t("Backgammon"), phase.value == "menu" ? gameMenuPages(false) : phase.value == "prefs" ? gamePreferencesPages(false)
+    : phase.value == "learn" ? LEARN_PAGES : PLAY_PAGES)
 }
 
 // ---- the board as drawn
@@ -644,7 +642,7 @@ function showMenu() {
 }
 function showPreferences() {
   phase.value = "prefs"
-  say(t("Preferences. {0}. Say the level you want, or say done.", t(LEVEL_LABEL[level.value])))
+  say(t("Preferences. {0}.", t(LEVEL_LABEL[level.value])))
 }
 const DONE = (action) => [{ label : "Done", action }, { label : "Back", action }]
 const menuChoices = [
