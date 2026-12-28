@@ -1,23 +1,27 @@
 // A game's "how to play" lessons: a list of steps, gone through by voice or by the
-// buttons Back, Repeat, Next and Done. Shared by every game; each game's screen shows
+// buttons Back, Say, Next and Explain. Shared by every game; each game's screen shows
 // the step's position on its own board and tells the lesson what the player tried.
 //
-// A step is { say, ... } with whatever the game needs to set its board up, and either
+// A lesson doesn't talk: each step is shown, to read at the player's own pace, and read
+// aloud only when asked (Say). The device's voices are for a move or a few words.
+//
+// A step is { say, ... } (say: the step's words) with whatever the game needs to set its
+// board up, and either
 //   nothing more     the program explains, and waits for "next"
 //   want, after      the player makes a move: want(move) says whether it is the one
-//                    asked for; after is said when it is, and the lesson goes on by itself
-//   hint             said when the move isn't the one asked for (default: the step again)
+//                    asked for; after is shown when it is, and "next" goes on
+//   hint             shown when the move isn't the one asked for (default: the step again)
 // A step with keep : true carries on from the board as the last step left it.
 //
 //   const lesson = useLesson({ steps, show, finished })
 //     show(step)     the game sets its board for the step
-//     finished()     the last step is done (or Done was said): back to the game's first screen
-//   lesson.start(), next(), back(), repeat(), tried(move): true if it was the move wanted
+//     finished()     the last step is done (or Done was said): back to the game's menu
+//   lesson.start(), next(), back(), sayStep(), tried(move): true if it was the move wanted
 //   lesson.step      the step being shown (a ref)
 //   lesson.asking    true while the step waits for the player's move
 
 import { ref, computed } from "vue"
-import { say, stopSpeaking } from "../voice/voice.js"
+import { voice, say, stopSpeaking, show as write } from "../voice/voice.js"
 import { t } from "../text/text.js"
 
 export function useLesson({ steps, show, finished }) {
@@ -25,15 +29,20 @@ export function useLesson({ steps, show, finished }) {
   const done = ref(false)             // the step's move has been made
   const step = computed(() => steps[index.value] || null)
   const asking = computed(() => !!step.value?.want && !done.value)
-  let visit = 0                       // a step left while it was still speaking doesn't go on
+  let shown = ""                      // the words on the screen now
+
+  function put(text) {
+    shown = text
+    write(text)
+  }
+  const onward = (i) => i == steps.length - 1 ? t("Say next to finish.") : t("Say next to go on.")
 
   function enter(i) {
-    visit++
     stopSpeaking()
     index.value = i
     done.value = false
     show(steps[i])
-    say(steps[i].say + (steps[i].want ? "" : " " + (i == steps.length - 1 ? t("Say next to finish.") : t("Say next to go on."))))
+    put(steps[i].say + (steps[i].want ? "" : " " + onward(i)))
   }
 
   function start() {
@@ -56,42 +65,36 @@ export function useLesson({ steps, show, finished }) {
     enter(i)
   }
 
-  function repeat() {
-    if (step.value)
-      say(step.value.say)
+  // Say: reads what is shown, when the player asks; asked again, it stops
+  function sayStep() {
+    if (voice.speaking)
+      return stopSpeaking()
+    if (shown)
+      say(shown)
   }
 
   function leave() {
-    visit++
     stopSpeaking()
     index.value = -1
     finished()
   }
 
   // The player made a move. Returns true if it is the one the step asked for; the game
-  // then shows it. The lesson says the step's "after" and goes on when that has been said.
+  // then shows it, and the lesson shows the step's "after".
   function tried(move) {
     const now = step.value
     if (!now)
       return false
-    if (!now.want || done.value) {
-      say(t("Say next to go on."))
-      return false
-    }
+    if (!now.want || done.value)
+      return false                     // nothing to move here: what is shown says how to go on
     if (!now.want(move)) {
-      stopSpeaking()
-      say(now.hint || t("Not that one.") + " " + now.say)
+      put(now.hint || t("Not that one.") + " " + now.say)
       return false
     }
     done.value = true
-    const thisVisit = visit
-    stopSpeaking()
-    say(now.after || t("Right.")).then(() => {
-      if (thisVisit == visit)
-        next()
-    })
+    put((now.after || t("Right.")) + " " + onward(index.value))
     return true
   }
 
-  return { step, index, asking, start, next, back, repeat, tried, leave, count : steps.length }
+  return { step, index, asking, start, next, back, sayStep, tried, leave, count : steps.length }
 }

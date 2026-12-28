@@ -8,10 +8,14 @@
 //                       with it (nativeBridge.js, the same messages as Verbal Chess)
 //
 //   startVoice()                 once, from a tap (browsers start audio only from one)
+//   setUseVoice(on), wantsVoice()  the player's choice between voice and tapping
+//                                (Preferences), kept for the next visit
 //   listenFor(phrases, handler)  the phrases this screen understands, in the player's
 //                                language; handler(text) gets what was heard
 //   say(text)                    says it; the promise resolves when it has been said
 //   stopSpeaking()
+//   show(text)                   puts it on the line that shows what is said, without
+//                                saying it: for anything longer than a few words
 //   matchPhrase(text, phrases)   which of the phrases was heard, or null
 
 import { reactive } from "vue"
@@ -19,9 +23,10 @@ import { inNativeApp, nativeListen, nativeStopListening, nativeResumeListening, 
          nativeSpeak, nativeStopSpeaking, nativeSwitchesLanguages, nativeLanguage, onNativeModel,
          deviceLocale } from "./nativeBridge.js"
 import { browserCanListen, startBrowserListening, onBrowserHeard, browserListen,
-         setMicrophoneOn } from "./browserListen.js"
+         setMicrophoneOn, browserStopListening, browserResumeListening } from "./browserListen.js"
 import { browserSpeak, browserStopSpeaking } from "./browserSpeak.js"
 import { speechModel, supportedLanguage, SPEECH_MODELS_URL } from "./speechModels.mjs"
+import { load, store, PROGRAM } from "../saved.js"
 
 const IN_APP = inNativeApp()
 
@@ -44,6 +49,7 @@ export const voice = reactive({
 
 let phrases = []
 let handler = null
+let switchedOff = false     // was listening, and the player chose to tap (Preferences)
 
 function wordsOf(list) {
   return [...new Set(("command " + list.join(" ")).split(" ").filter((w) => w))].join(" ")
@@ -77,7 +83,7 @@ export async function startVoice() {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState == "hidden")
         nativeStopListening()
-      else
+      else if (!switchedOff)
         nativeResumeListening()
     })
     if (nativeSwitchesLanguages())
@@ -101,6 +107,47 @@ export async function startVoice() {
 export function playByTouch() {
   if (voice.status == "off")
     voice.status = "touch"
+}
+
+// ---- the player's choice between voice and tapping, kept for the next visit
+
+export function wantsVoice() {
+  return load(PROGRAM).voice != "no"
+}
+
+// Call it from a tap or a click when turning the voice on: browsers open the
+// microphone only then. Never throws: voice.problem says why it couldn't listen.
+export async function setUseVoice(on) {
+  store(PROGRAM, { voice : on ? "yes" : "no" })
+  voice.problem = ""
+  if (!on) {
+    if (voice.status == "ready") {
+      switchedOff = true
+      if (IN_APP)
+        nativeStopListening()
+      else
+        browserStopListening()
+    }
+    if (voice.status == "ready" || voice.status == "off")
+      voice.status = "touch"
+    return
+  }
+  if (!switchedOff)
+    return startVoice()
+  try {
+    if (IN_APP)
+      nativeResumeListening()
+    else {
+      await browserResumeListening()
+      setMicrophoneOn(!voice.speaking)
+    }
+  } catch (e) {
+    voice.problem = "blocked"
+    return
+  }
+  switchedOff = false
+  voice.status = "ready"
+  sendWords()
 }
 
 // An app that downloads speech models is told which one to listen with
@@ -194,6 +241,12 @@ export function say(text) {
     queue.push({ text, resolve })
     speakNext()
   })
+}
+
+// Shown where what is said is shown (components/VoiceLine.vue), and not said
+export function show(text) {
+  stopSpeaking()
+  voice.said = text
 }
 
 // stops what is being said and drops what was waiting

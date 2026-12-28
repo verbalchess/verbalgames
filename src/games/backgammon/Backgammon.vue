@@ -1,33 +1,22 @@
-<!-- Backgammon against the computer: first the level, then the game.
+<!-- Backgammon against the computer: its menu (Play, Learn, Preferences), then the game.
      The points are numbered 1 to 24 from the player's side, as backgammon books number
      them: the player moves from 24 down to 1, and home is 1 to 6, at the bottom right.
      A move is said as the point a checker is on and the point it goes to ("thirteen
      eight"), or just the point when that leaves no doubt. Everything the computer does
      is said in the same numbers. Single games, with no doubling cube. -->
 <template>
-  <!-- the choices before a game -->
-  <div v-if="phase == 'setup'" class="screen">
-    <h1>{{ t("Backgammon") }}</h1>
-    <VoiceLine />
-    <h2>{{ t("Level") }}</h2>
-    <div class="row">
-      <button v-for="l in LEVELS" :key="l" :class="{ chosen : level == l }" @click="setLevel(l)">
-        {{ t(LEVEL_LABEL[l]) }}
-      </button>
-    </div>
+  <GameMenu v-if="phase == 'menu'" :title="t('Backgammon')" :summary="summary"
+            @play="playGame" @learn="startLesson" @preferences="showPreferences" @explain="explain" @done="emit('done')" />
+  <ChoicesScreen v-else-if="phase == 'prefs'" :title="t('Backgammon')" :groups="prefGroups"
+                 @explain="explain" @done="showMenu">
     <p class="quiet">{{ t("Medium and Hard are played by Grebe, a strong backgammon engine by BackgammonDB. It is fetched the first time (8 MB).") }}
       <a href="https://backgammondb.com" target="_blank" rel="noopener">backgammondb.com</a></p>
     <p class="quiet">{{ t("The dice are rolled by your own device, and the program's code is public: nothing favors either side.") }}</p>
-    <div class="spacer"></div>
-    <div class="row">
-      <button @click="emit('done')">{{ t("Back") }}</button>
-      <button @click="startLesson">{{ t("Learn") }}</button>
-      <button class="main" @click="startGame">{{ t("Start") }}</button>
-    </div>
-  </div>
+  </ChoicesScreen>
 
   <!-- the game -->
   <div v-else class="screen play wide">
+    <TopLine :title="t('Backgammon')" @done="done" />
     <VoiceLine />
     <div class="board_area">
       <svg class="board" :viewBox="'0 0 ' + W + ' ' + H" role="img" :aria-label="t('The backgammon board')">
@@ -86,8 +75,15 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from "vue"
+import { computed, onBeforeUnmount, ref, watch } from "vue"
 import VoiceLine from "../../components/VoiceLine.vue"
+import GameMenu from "../../components/GameMenu.vue"
+import ChoicesScreen from "../../components/ChoicesScreen.vue"
+import TopLine from "../../components/TopLine.vue"
+import { load, store } from "../../saved.js"
+import { showExplain } from "../../explain/explain.js"
+import { gameMenuPages, gamePreferencesPages, LEARN_PAGES } from "../../explain/pages.js"
+import { PLAY_PAGES } from "./explainPages.js"
 import { say, stopSpeaking } from "../../voice/voice.js"
 import { useChoices } from "../../voice/useChoices.js"
 import { t, listOf, numberPhrase, numberVocabulary } from "../../text/text.js"
@@ -111,19 +107,18 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
 // ---- the choice, kept for the next visit
 
-function saved() {
-  try { return JSON.parse(localStorage.getItem(SAVED)) || {} } catch (e) { return {} }
-}
+const saved = () => load(SAVED)
 const level = ref(LEVELS.includes(saved().level) ? saved().level : "easy")
 function setLevel(l) {
   level.value = l
-  try { localStorage.setItem(SAVED, JSON.stringify({ level : l })) } catch (e) {}
+  // a game that was left was played at the old level: Play starts a new one
+  store(SAVED, { level : l, game : null })
   say(t(LEVEL_LABEL[l]) + ".")
 }
 
 // ---- the game: the dice of the whole game, rolled at its start, and the turns played
 
-const phase = ref("setup")            // setup, play, learn (the "how to play" lessons)
+const phase = ref("menu")             // menu, prefs, play, learn (the "how to play" lessons)
 const taught = ref(null)              // in a lesson: { position, roll } for the step (roll null: nothing to move)
 const dice = ref(rollGame())
 const first = ref(PLAYER)             // who won the opening roll
@@ -194,18 +189,19 @@ const hitsIn = (play) => play.filter((m) => m.hit).length
 
 // ---- a game
 
-async function startGame() {
+// kept: the game that was left ({ dice, first, turns }), to go on with; otherwise a new one
+async function startGame(kept = null) {
   const thisGame = ++gameNumber
   stopSpeaking()
-  dice.value = rollGame()
-  first.value = dice.value.first[0] > dice.value.first[1] ? PLAYER : COMPUTER
-  turns.value = []
+  dice.value = kept ? kept.dice : rollGame()
+  first.value = kept ? kept.first : (dice.value.first[0] > dice.value.first[1] ? PLAYER : COMPUTER)
+  turns.value = kept ? kept.turns : []
   made.value = []
   pending.value = 0
   thinking.value = false
   playedBy.value = ""
   phase.value = "play"
-  let before = ""
+  let before = kept ? t("Back to your game.") + " " : t("Let's play.") + " "
   if (NEEDS_GREBE[level.value] && !grebeReady) {
     thinking.value = true
     tell(t("Getting the computer player ready."))
@@ -214,12 +210,74 @@ async function startGame() {
       return
     thinking.value = false
     if (!grebeReady)
-      before = t("The strong computer player couldn't be fetched, so a simple one will play.") + " "
+      before += t("The strong computer player couldn't be fetched, so a simple one will play.") + " "
   }
+  if (kept)
+    return advance(before.trim())
   const [mine, theirs] = dice.value.first
   before += t("You rolled {0}, I rolled {1}.", N(mine), N(theirs)) + " " +
             (first.value == PLAYER ? t("You go first.") : t("I go first."))
   advance(before, true)
+}
+
+// ---- a game that isn't finished is kept, with whether the player was in it: Play
+// goes back to it, and so does coming back to the program (saved.js). It is kept as
+// its dice and the turns played; the steps of a turn only half played are not kept.
+
+watch([phase, turns], () => {
+  if (phase.value == "play")
+    store(SAVED, { game : state.value.over ? null : { dice : dice.value, first : first.value, turns : turns.value },
+                   playing : !state.value.over })
+  else if (phase.value == "menu")
+    store(SAVED, { playing : false })
+})
+
+// the game that was left, played through again by the rules, or null
+function keptGame() {
+  const kept = saved().game
+  try {
+    if (!kept || !Array.isArray(kept.turns) || !Array.isArray(kept.dice.rolls))
+      return null
+    const dieOk = (d) => Number.isInteger(d) && d >= 1 && d <= 6
+    if (![kept.dice.first, ...kept.dice.rolls].every((r) => Array.isArray(r) && r.length == 2 && r.every(dieOk)))
+      return null
+    if (kept.first !== PLAYER && kept.first !== COMPUTER)
+      return null
+    let position = startPosition(kept.first)
+    const same = (a, b) => JSON.stringify(a.men) == JSON.stringify(b.men)
+    for (let n = 0; n < kept.turns.length; n++) {
+      const roll = n == 0 ? kept.dice.first : kept.dice.rolls[n - 1]
+      const after = applyPlay(position, kept.turns[n])
+      if (!legalPlays(position, roll).some((play) => same(applyPlay(position, play), after)))
+        return null
+      position = endTurn(after)
+    }
+    return standing(position).over ? null : kept
+  } catch (e) {
+    return null
+  }
+}
+
+// Play: back to the game that was left, or a new one
+function playGame() {
+  startGame(keptGame())
+}
+function newGameAsked() {
+  startGame()
+}
+
+function leave() {
+  gameNumber++
+  stopSpeaking()
+  showMenu()
+}
+
+// Done, at the top of the game and the lessons
+function done() {
+  if (phase.value == "learn")
+    lesson.leave()
+  else
+    leave()
 }
 
 function ending() {
@@ -252,9 +310,6 @@ async function advance(before = "", opening = false) {
       }
       if (turnStart.value.men[PLAYER][BAR] > 0)
         parts.push(t("You are on the bar."))
-      else if (turns.value.length <= 1 && !told)
-        parts.push(t("Say the point a checker is on, then the point it goes to. For example: {0}.", example()))
-      told = true
       break
     }
     if (!(opening && turns.value.length == 0))
@@ -278,11 +333,6 @@ async function advance(before = "", opening = false) {
     turns.value = [...turns.value, answer.play]
   }
   tell(parts.join(" "))
-}
-let told = false
-const example = () => {
-  const move = options.value[0]
-  return move ? place(PLAYER, move.from) + ", " + place(PLAYER, move.to) : ""
 }
 
 // ---- the player's steps
@@ -489,8 +539,11 @@ function describeBoard() {
 
 const sayDice = () => say(playersTurn.value ? t("You rolled {0}.", rollWords(roll.value)) + (made.value.length ? " " + leftToPlay() : "") : t("It isn't your turn."))
 const sayPips = () => say(t("You have {0} to go, and I have {1}.", pips(PLAYER), pips(COMPUTER)))
-function help() {
-  say(t("Say the point a checker is on, then the point it goes to. From the bar, say bar. To take a checker off, say its point, then off. You can also say: dice, pips, undo, repeat, board, new game, or done."))
+// Explain: this screen's pages (explain/explain.js)
+function explain() {
+  stopSpeaking()
+  showExplain(t("Backgammon"), phase.value == "menu" ? gameMenuPages(false) : phase.value == "prefs" ? gamePreferencesPages(false)
+    : phase.value == "learn" ? LEARN_PAGES : PLAY_PAGES)
 }
 
 // ---- the board as drawn
@@ -536,10 +589,9 @@ const lesson = useLesson({
     taught.value = { position : positionFrom(step.mine, step.theirs, PLAYER), roll : step.roll }
   },
   finished() {
-    phase.value = "setup"
     taught.value = null
     made.value = []
-    say(t("Backgammon. Say start to play, or learn to hear it again."))
+    showMenu()
   },
 })
 function startLesson() {
@@ -550,42 +602,68 @@ function startLesson() {
   phase.value = "learn"
   lesson.start()
 }
+// said as "explain", or "help"
+const EXPLAIN = { label : "Explain", words : ["explain", "help"], action : () => explain() }
 const lessonTools = [
   { label : "Back", action : () => lesson.back() },
-  { label : "Repeat", action : () => lesson.repeat() },
+  { label : "Say", action : () => lesson.sayStep() },
   { label : "Next", action : () => lesson.next() },
-  { label : "Done", action : () => lesson.leave() },
+  EXPLAIN,
 ]
 
 // ---- the buttons, which are also what the player can say (never more than five)
 
 const tools = computed(() => learning.value ? lessonTools : [
-  { label : "New Game", action : startGame },
+  { label : "New Game", action : newGameAsked },
   { label : "Undo", action : undo, disabled : thinking.value || (made.value.length == 0 && !turns.value.some((play, n) => sideOf(n) == PLAYER && play.length > 0)) },
   { label : "Repeat", action : repeat },
   { label : "Board", action : () => say(describeBoard()) },
-  { label : "Done", action : () => { phase.value = "setup"; gameNumber++; stopSpeaking(); say(t("Backgammon.")) } },
+  EXPLAIN,
 ])
 
-const setupChoices = [
-  ...LEVELS.map((l) => ({ label : LEVEL_LABEL[l], action : () => setLevel(l) })),
+// ---- the game's menu and its preferences
+
+const summary = computed(() => keptGame() && phase.value == "menu" ? t("Goes back to your game.")
+  : t(LEVEL_LABEL[level.value]) + ".")
+const prefGroups = computed(() => [
+  { title : "Level", options : LEVELS.map((l) => ({ label : LEVEL_LABEL[l], chosen : level.value == l, action : () => setLevel(l) })) },
+])
+function showMenu() {
+  phase.value = "menu"
+  say(t("Backgammon. Say play, learn, or preferences."))
+}
+function showPreferences() {
+  phase.value = "prefs"
+  say(t("Preferences. {0}.", t(LEVEL_LABEL[level.value])))
+}
+const DONE = (action) => [{ label : "Done", action }, { label : "Back", action }]
+const menuChoices = [
+  { label : "Play", action : () => playGame() },
   { label : "Learn", action : startLesson },
-  { label : "Start", action : startGame },
-  { label : "Back", action : () => emit("done") },
+  { label : "Preferences", action : showPreferences },
+  EXPLAIN,
+  ...DONE(() => emit("done")),
 ]
+const prefsChoices = computed(() => [...prefGroups.value.flatMap((group) => group.options), EXPLAIN, ...DONE(showMenu)])
+const playDone = { label : "Done", action : () => done() }
 // every word a point's number can have, with "bar" and "off"
 const moveWords = [...numberVocabulary(24), BAR_WORD, OFF_WORD]
 const playChoices = computed(() => [
   ...tools.value,
-  ...(learning.value ? [] : [{ label : "Help", action : help }, { label : "Dice", action : sayDice }, { label : "Pips", action : sayPips }]),
+  playDone,
+  ...(learning.value ? [] : [{ label : "Dice", action : sayDice }, { label : "Pips", action : sayPips }]),
   { label : "move", words : moveWords, action : heardMove },
 ])
-useChoices(() => phase.value == "setup" ? setupChoices : playChoices.value, (text) => {
-  if (phase.value != "setup")
+useChoices(() => phase.value == "menu" ? menuChoices : phase.value == "prefs" ? prefsChoices.value : playChoices.value, (text) => {
+  if (phase.value == "play" || phase.value == "learn")
     heardMove(text)
 })
 
-say(t("Backgammon. {0}. Say start, or say learn to hear how to play.", t(LEVEL_LABEL[level.value])))
+// back where the player was: in a game, or at the game's menu
+if (saved().playing)
+  playGame()
+else
+  showMenu()
 
 onBeforeUnmount(() => { gameNumber++; stopSpeaking() })
 </script>
@@ -594,7 +672,7 @@ onBeforeUnmount(() => { gameNumber++; stopSpeaking() })
 .play { gap : 0.7rem; }
 .wide { max-width : 60rem; }
 .board_area { flex : 1; display : flex; align-items : center; justify-content : center; min-height : 0; }
-.board { width : min(100%, calc((100vh - 17rem) * 760 / 520)); height : auto; }
+.board { width : min(100%, calc((100vh - 20.5rem) * 760 / 520)); height : auto; }
 .frame { fill : #5a3a22; }
 .felt { fill : #1f5c45; }
 .bar { fill : #4a2f1b; }
@@ -625,6 +703,5 @@ onBeforeUnmount(() => { gameNumber++; stopSpeaking() })
 .dot { display : inline-block; width : 0.9em; height : 0.9em; border-radius : 50%; margin : 0 0.35em 0 0.9em; vertical-align : -0.08em; }
 .mine_dot { background : var(--gold); }
 .theirs_dot { background : var(--red); }
-.toolbar button { font-size : 1rem; padding : 0.6rem 0.2rem; }
 a { color : inherit; }
 </style>

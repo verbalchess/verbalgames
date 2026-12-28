@@ -23,6 +23,7 @@ let starting = null
 let words = ""                 // the words listened for, space-separated
 let heardHandler = null
 let stoppedWhileHidden = false
+let switchedOff = false        // the player chose to tap (Preferences): the microphone is let go
 
 // Vosk must be told the rate the audio really arrives at, which is the AudioContext's.
 // Below 16 kHz (a Bluetooth hands-free microphone) recognizer-processor.js raises the
@@ -157,21 +158,45 @@ async function visibilityChanged() {
       if (!mediaStream)
         return
       stoppedWhileHidden = true
-      micSourceNode?.disconnect()
-      micSourceNode = null
-      mediaStream.getTracks().forEach((track) => track.stop())
-      mediaStream = null
+      letGo()
     }
     else if (stoppedWhileHidden) {
       stoppedWhileHidden = false
-      mediaStream = await openMicrophone()
-      await audioContext.resume().catch(() => {})
-      micSourceNode = audioContext.createMediaStreamSource(mediaStream)
-      micSourceNode.connect(recognizerNode)
+      if (!switchedOff)
+        await takeAgain()
     }
   } catch (e) {
     console.error("microphone after the page was hidden", e)
   }
+}
+
+function letGo() {
+  micSourceNode?.disconnect()
+  micSourceNode = null
+  mediaStream?.getTracks().forEach((track) => track.stop())
+  mediaStream = null
+}
+
+async function takeAgain() {
+  mediaStream = await openMicrophone()
+  await audioContext.resume().catch(() => {})
+  micSourceNode = audioContext.createMediaStreamSource(mediaStream)
+  micSourceNode.connect(recognizerNode)
+}
+
+// The player switches listening off and on in Preferences. Off lets go of the microphone,
+// so the browser stops showing it in use; the speech model stays loaded. On throws if
+// the microphone can't be opened again.
+export function browserStopListening() {
+  switchedOff = true
+  stoppedWhileHidden = false
+  letGo()
+}
+
+export async function browserResumeListening() {
+  switchedOff = false
+  if (!mediaStream && recognizerNode)
+    await takeAgain()
 }
 
 // iPhone: another sound taking over (a call, Siri) interrupts the page's audio until
