@@ -8,7 +8,8 @@ export const PLAY_PAGES = [
     { voice : "Say the point a checker is on, then the point it goes to: “~13~ ~8~”. One number is enough when it leaves no doubt." },
     { voice : "From the bar, say “~bar~”. To take a checker off, say its point, then “~off~”: “~6~ ~off~”." },
     { voice : "“~Dice~” says your roll again. “~Pips~” says how far each side still has to go." },
-    { touch : "Tap the point a checker is on. It moves by the larger die that can be played. Points you can move from are marked." },
+    "By hand: tap the point a checker is on, then the point it goes to. The places it can go are marked, with one die or with both. You can also drag the checker there.",
+    "To take a checker off, tap it, then Off, at the bottom right. Tapping the chosen checker again lets go of it.",
   ],
   [
     ...playToolbarPage("Undo takes back your last step this turn. With no step made yet, it takes back your whole last turn and the computer's answer. The dice stay as they were rolled."),
