@@ -6,6 +6,7 @@
     <img :src="base + 'icon.svg'" alt="" class="mark" />
     <h1>{{ t("Verbal Games") }}</h1>
     <p>{{ t("Board games you play by talking.") }}</p>
+    <p class="quiet small">{{ t("An early version: new games and languages are on the way.") }}</p>
 
     <template v-if="voice.status == 'off' || voice.status == 'touch'">
       <p v-if="voice.problem" class="problem">{{ problemText }}</p>
