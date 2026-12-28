@@ -63,6 +63,24 @@ yet.)
 4. Check that the speech model knows every word (a word it doesn't know is never heard).
 5. A line in `src/views/MenuView.vue` and in `src/App.vue`.
 
+## Publishing
+
+Every push to `main` is tested, built and published at **https://verbal.games** by
+`.github/workflows/publish.yml`. If a test fails, nothing is published.
+
+Set up once:
+
+1. In this repository on GitHub: Settings, Pages. Source: **GitHub Actions**. Custom
+   domain: `verbal.games`. Tick **Enforce HTTPS** when it is offered: the microphone only
+   works over HTTPS.
+2. Then, at the domain's registrar: four A records for the bare domain, to
+   `185.199.108.153`, `185.199.109.153`, `185.199.110.153` and `185.199.111.153`, and a
+   CNAME record for `www` to `verbalchess.github.io`. (GitHub's instructions say to do
+   step 1 first.)
+
+The domain points at the program itself. It is not a redirect: a redirect would put the
+games under the chess program's address, where the two would share saved data.
+
 ## Not done yet
 
 - Languages other than English (Verbal Chess has six; the same speech models will be used)
@@ -70,7 +88,6 @@ yet.)
 - On iPhone and iPad in Safari, the device's voice and an open microphone don't mix
   well. Verbal Chess works around it; that isn't brought over yet
 - Working offline, and installing as an app from the browser
-- A published address
 
 ## Credits and licenses
 
