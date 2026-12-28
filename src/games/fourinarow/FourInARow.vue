@@ -16,7 +16,11 @@
                 :aria-label="t('Column {0}', c)" @click="playerPlays(c - 1)">{{ c }}</button>
         <template v-for="r in ROWS" :key="'r' + r">
           <div v-for="c in COLUMNS" :key="c + '-' + r" class="cell" @click="playerPlays(c - 1)">
-            <div class="hole" :class="holeClass(c - 1, ROWS - r)"></div>
+            <div class="hole" :class="holeClass(c - 1, ROWS - r)">
+              <!-- the disc just played, on its way down -->
+              <div v-if="isFalling(c - 1, ROWS - r)" class="faller" :class="falling.mine ? 'mine' : 'theirs'"
+                   :style="{ '--rows' : falling.rows, '--ms' : falling.ms + 'ms' }" @animationend="falling = null"></div>
+            </div>
           </div>
         </template>
       </div>
@@ -217,7 +221,7 @@ function playerPlays(column) {
 function computerPlays(before) {
   thinking.value = true
   const thisGame = game
-  // after a moment: the player's disc is drawn first, and an instant answer feels odd
+  // after a moment: the player's disc lands first, and an instant answer is hard to follow
   setTimeout(() => {
     if (thisGame != game)
       return
@@ -226,7 +230,7 @@ function computerPlays(before) {
     thinking.value = false
     const played = t("I play {0}.", numberWord(column + 1))
     tell([before, played, ending || (before ? t("Your turn.") : "")].filter((s) => s).join(" "))
-  }, 500)
+  }, 900)
 }
 
 // Takes back the player's last move, with the computer's answer to it if there was one
@@ -283,7 +287,27 @@ function explain() {
     : phase.value == "learn" ? LEARN_PAGES : PLAY_PAGES)
 }
 
+// ---- the disc just played is seen falling from the top of its column. Its hole stays
+// empty until it lands. The computer's falls a little slower, to be followed. Anything
+// else (undo, a new game, a lesson's position) is simply shown.
+
+const STILL = typeof matchMedia == "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+const falling = ref(null)             // { column, row, mine, rows, ms }
+const isFalling = (column, row) => falling.value?.column == column && falling.value?.row == row
+
+watch(moves, (now, before) => {
+  falling.value = null
+  if (STILL || now.length != before.length + 1 || !before.every((column, i) => column == now[i]))
+    return
+  const column = now[now.length - 1], row = board.value[column].length - 1
+  const mine = board.value[column][row] == playerNumber.value
+  const rows = ROWS - row                           // from the row of numbers down to its place
+  falling.value = { column, row, mine, rows, ms : Math.round((mine ? 150 : 230) * Math.sqrt(rows)) }
+})
+
 function holeClass(column, row) {
+  if (isFalling(column, row))
+    return {}
   const disc = board.value[column][row]
   const last = moves.value.length > 0 && moves.value[moves.value.length - 1] == column &&
                row == board.value[column].length - 1
@@ -406,6 +430,15 @@ onBeforeUnmount(() => { game++; stopSpeaking() })
 /* the computer's discs also have a ring, for anyone who can't tell the colours apart */
 .hole.theirs::after { content : ""; position : absolute; inset : 22%; border-radius : 50%; border : 3px solid rgba(255, 255, 255, 0.85); }
 .hole.last { box-shadow : 0 0 0 3px white; }
+.faller {
+  position : absolute; inset : 0; border-radius : 50%; z-index : 2; pointer-events : none;
+  animation : fall var(--ms) cubic-bezier(0.45, 0, 0.9, 0.55);
+}
+.faller.mine { background : var(--gold); }
+.faller.theirs { background : var(--red); }
+.faller.theirs::after { content : ""; position : absolute; inset : 22%; border-radius : 50%; border : 3px solid rgba(255, 255, 255, 0.85); }
+/* a hole is 82% of its cell, so a cell is 122% of the disc */
+@keyframes fall { from { transform : translateY(calc(var(--rows) * -122%)); } to { transform : none; } }
 .hole.win { box-shadow : 0 0 0 5px white, 0 0 0 9px #2a9d4a; }
 .key { text-align : center; font-size : 0.95rem; }
 .dot { display : inline-block; width : 0.9em; height : 0.9em; border-radius : 50%; margin : 0 0.35em 0 0.9em; vertical-align : -0.08em; }
