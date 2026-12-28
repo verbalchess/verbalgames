@@ -52,3 +52,6 @@ button.link { border : none; background : none; text-decoration : underline; fon
 .row { display : flex; gap : 0.6rem; }
 .row > * { flex : 1 1 0; min-width : 0; }
 .spacer { flex : 1; }
+
+/* the row of buttons at the bottom of a screen: never more than five */
+.toolbar button { font-size : 1rem; padding : 0.6rem 0.2rem; }

@@ -58,7 +58,12 @@ browser's console: `verbalHeard("four")`.
       heard.js            what the player said, as points, "bar" and "off"
       grebe.js, grebeWorker.js   asking Grebe, which runs in a worker
     src/text/text.js    everything shown and said goes through t(), ready for translation
-    src/views/          the start screen and the menu
+    src/views/          the landing page, the start screen, the list of games,
+                        Preferences (for the whole program) and What's New
+    src/components/     what every screen is made of: TopLine (<Done), GameMenu,
+                        ChoicesScreen (preferences), VoiceLine, StartControls
+    src/saved.js        what is kept on the device for the next visit
+    src/news.js         the announcements shown in What's New
 
 **A game never knows who listens and speaks.** It tells `voice.js` which phrases it
 understands and what to say. In a browser the page does the work. In a store app the
@@ -66,11 +71,33 @@ app does, and the page only exchanges messages with it: the same messages as the
 Verbal Chess apps, which have nothing about chess in them. (There are no store apps
 yet.)
 
+### The same shape everywhere
+
+- **The first visit starts on the landing page;** later visits on a short start
+  screen. The landing page can be seen again from Preferences.
+- **The main screen** is the list of games, with What's New, Preferences and Explain
+  below it. These Preferences are for the whole program: voice or tapping, the landing
+  page, Keep in Touch, About. Language will be there when there is a second one.
+- **Inside every game are the same three things:** Play, Learn, and the game's own
+  Preferences (its level, and who goes first).
+- **Every screen has `<Done` at the top left and Explain on its toolbar,** as in Verbal
+  Chess. A toolbar never has more than five buttons. Both are voice commands too
+  ("back" and "help" are understood as well).
+- **The program remembers where the player was** (`src/saved.js`): the game they were
+  in, and a game that isn't finished. Play goes back to that game, and so does coming
+  back to the program. Changing the game's preferences drops it. Nothing is sent
+  anywhere: it is all in the browser's storage, under `verbalgames` and each game's name.
+- **What's New** shows the announcements in `src/news.js`. Adding one there publishes it.
+
+A new game copies this shape: its `.vue` file uses `GameMenu` and `ChoicesScreen`, keeps
+its unfinished game with `store()`, and has an `explain()` for each of its screens.
+
 ### Learn: how to play, for each game
 
-Every game has a **Learn** button on its first screen: a few short steps that explain
+Every game has **Learn** on its menu: a few short steps that explain
 the game and ask the player to make the move being taught, by voice or by tapping.
-The steps are said aloud and shown, and gone through with Back, Repeat, Next and Done.
+The steps are said aloud and shown, and gone through with Back, Repeat, Next and Explain,
+with Done at the top.
 
 - `src/learn/useLesson.js` runs the steps. It is shared by every game.
 - Each game's steps are in its `lessons.js`: what is said, the position, the move asked

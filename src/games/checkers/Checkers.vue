@@ -1,33 +1,16 @@
-<!-- Checkers against the computer: first the choices (level, who starts), then the game.
+<!-- Checkers against the computer: its menu (Play, Learn, Preferences), then the game.
      A move is said as two numbers, the square a piece is on and the square it goes to
      ("eleven fifteen"), as checkers books write them. Every dark square shows its number.
      Everything is said as well as shown, and every button can be spoken. -->
 <template>
-  <!-- the choices before a game -->
-  <div v-if="phase == 'setup'" class="screen">
-    <h1>{{ t("Checkers") }}</h1>
-    <VoiceLine />
-    <h2>{{ t("Level") }}</h2>
-    <div class="row">
-      <button v-for="l in LEVELS" :key="l" :class="{ chosen : level == l }" @click="setLevel(l)">
-        {{ t(LEVEL_LABEL[l]) }}
-      </button>
-    </div>
-    <h2>{{ t("Who starts") }}</h2>
-    <div class="row">
-      <button :class="{ chosen : playerStarts }" @click="setStarts(true)">{{ t("I Go First") }}</button>
-      <button :class="{ chosen : !playerStarts }" @click="setStarts(false)">{{ t("You Go First") }}</button>
-    </div>
-    <div class="spacer"></div>
-    <div class="row">
-      <button @click="emit('done')">{{ t("Back") }}</button>
-      <button @click="startLesson">{{ t("Learn") }}</button>
-      <button class="main" @click="startGame">{{ t("Start") }}</button>
-    </div>
-  </div>
+  <GameMenu v-if="phase == 'menu'" :title="t('Checkers')" :summary="summary"
+            @play="playGame" @learn="startLesson" @preferences="showPreferences" @explain="explain" @done="emit('done')" />
+  <ChoicesScreen v-else-if="phase == 'prefs'" :title="t('Checkers')" :groups="prefGroups"
+                 @explain="explain" @done="showMenu" />
 
   <!-- the game -->
   <div v-else class="screen play">
+    <TopLine :title="t('Checkers')" @done="done" />
     <VoiceLine />
     <div class="board_area">
       <div class="board">
@@ -61,8 +44,12 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref } from "vue"
+import { computed, onBeforeUnmount, ref, watch } from "vue"
 import VoiceLine from "../../components/VoiceLine.vue"
+import GameMenu from "../../components/GameMenu.vue"
+import ChoicesScreen from "../../components/ChoicesScreen.vue"
+import TopLine from "../../components/TopLine.vue"
+import { load, store } from "../../saved.js"
 import { say, stopSpeaking } from "../../voice/voice.js"
 import { useChoices } from "../../voice/useChoices.js"
 import { t, listOf, numberPhrase, numberVocabulary, numbersHeard } from "../../text/text.js"
@@ -82,13 +69,12 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
 // ---- the choices, kept for the next visit
 
-function saved() {
-  try { return JSON.parse(localStorage.getItem(SAVED)) || {} } catch (e) { return {} }
-}
+const saved = () => load(SAVED)
 const level = ref(LEVELS.includes(saved().level) ? saved().level : "medium")
 const playerStarts = ref(saved().playerStarts !== false)
 function save() {
-  try { localStorage.setItem(SAVED, JSON.stringify({ level : level.value, playerStarts : playerStarts.value })) } catch (e) {}
+  // a game that was left was played with the old choices: Play starts a new one
+  store(SAVED, { level : level.value, playerStarts : playerStarts.value, game : null })
 }
 function setLevel(l) {
   level.value = l
@@ -103,7 +89,7 @@ function setStarts(player) {
 
 // ---- the game
 
-const phase = ref("setup")            // setup, play, learn (the "how to play" lessons)
+const phase = ref("menu")             // menu, prefs, play, learn (the "how to play" lessons)
 const game = ref(newGame())
 const thinking = ref(false)
 const chosen = ref(0)                 // the square of the piece the player has named, waiting for where it goes
@@ -136,10 +122,73 @@ function startGame() {
   thinking.value = false
   chosen.value = 0
   phase.value = "play"
+  const levelSaid = t(LEVEL_LABEL[level.value]) + ". "
   if (playerStarts.value)
-    tell(t("You go first. Your pieces are at the bottom. Say the number of a piece, then the number of the square it goes to. For example: {0}.", example()))
+    tell(levelSaid + t("You go first. Your pieces are at the bottom. Say the number of a piece, then the number of the square it goes to. For example: {0}.", example()))
   else
-    computerPlays(t("I go first. Your pieces are at the bottom."))
+    computerPlays(levelSaid + t("I go first. Your pieces are at the bottom."))
+}
+
+// ---- a game that isn't finished is kept, with whether the player was in it: Play
+// goes back to it, and so does coming back to the program (saved.js)
+
+watch([phase, game], () => {
+  if (phase.value == "play")
+    store(SAVED, { game : state.value.over ? null : { moves : game.value.moves }, playing : !state.value.over })
+  else if (phase.value == "menu")
+    store(SAVED, { playing : false })
+})
+
+// the game that was left, played through again by the rules, or null
+function keptGame() {
+  const kept = saved().game?.moves
+  if (!Array.isArray(kept) || kept.length == 0)
+    return null
+  try {
+    let again = newGame()
+    for (const move of kept) {
+      const all = positionsOf(again)
+      const legal = legalMoves(all[all.length - 1]).find((m) => sameMove(m, move))
+      if (!legal)
+        return null
+      again = { ...again, moves : [...again.moves, legal] }
+    }
+    return standing(again).over ? null : again
+  } catch (e) {
+    return null
+  }
+}
+
+// Play: back to the game that was left, or a new one
+function playGame() {
+  const kept = keptGame()
+  if (!kept)
+    return startGame()
+  gameNumber++
+  stopSpeaking()
+  game.value = kept
+  thinking.value = false
+  chosen.value = 0
+  phase.value = "play"
+  const before = t("Back to your game.")
+  if (position.value.turn == playerSide.value)
+    tell(before + " " + t("Your turn.") + " " + (moves.value[0]?.captured.length ? t("You must jump.") + " " : "") + t("Say new game to start over."))
+  else
+    computerPlays(before)
+}
+
+function leave() {
+  gameNumber++
+  stopSpeaking()
+  showMenu()
+}
+
+// Done, at the top of the game and the lessons
+function done() {
+  if (phase.value == "learn")
+    lesson.leave()
+  else
+    leave()
 }
 
 // What to say when the game has ended
@@ -323,8 +372,16 @@ function describeBoard() {
   return parts.join(" ")
 }
 
-function help() {
-  say(t("Say the number of a piece, then the number of the square it goes to. When you can jump, you must. You can also say: undo, repeat, board, new game, or done."))
+// Explain: what this screen is for and what can be said on it
+function explain() {
+  if (phase.value == "menu")
+    say(t("Play starts a game against me, or goes back to the one you left. Learn teaches how to play, a step at a time. Preferences has the level and who goes first. Done goes back to the list of games."))
+  else if (phase.value == "prefs")
+    say(t("Say or tap what you want: the level is how well I play. It is kept for next time. Then say done."))
+  else if (phase.value == "learn")
+    say(t("This is how to play, one step at a time. Do what the step asks. Say next to go on, back for the step before, repeat to hear it again, or done to leave."))
+  else
+    say(t("Say the number of a piece, then the number of the square it goes to. When you can jump, you must. Undo takes back your last move. Repeat says the last thing again. Board describes the board. New game starts over. Done leaves, and the game is kept."))
 }
 
 // ---- the board as shown: the player's side is at the bottom
@@ -361,9 +418,8 @@ const lesson = useLesson({
     game.value = newGame(positionFrom(step.pieces, BLACK))
   },
   finished() {
-    phase.value = "setup"
     game.value = newGame()
-    say(t("Checkers. Say start to play, or learn to hear it again."))
+    showMenu()
   },
 })
 function startLesson() {
@@ -372,11 +428,13 @@ function startLesson() {
   phase.value = "learn"
   lesson.start()
 }
+// said as "explain", or "help"
+const EXPLAIN = { label : "Explain", words : ["explain", "help"], action : () => explain() }
 const lessonTools = [
   { label : "Back", action : () => lesson.back() },
   { label : "Repeat", action : () => lesson.repeat() },
   { label : "Next", action : () => lesson.next() },
-  { label : "Done", action : () => lesson.leave() },
+  EXPLAIN,
 ]
 
 // ---- the buttons, which are also what the player can say (never more than five)
@@ -386,17 +444,39 @@ const tools = computed(() => phase.value == "learn" ? lessonTools : [
   { label : "Undo", action : undo, disabled : thinking.value || game.value.moves.length < (playerStarts.value ? 1 : 2) },
   { label : "Repeat", action : repeat },
   { label : "Board", action : () => say(describeBoard()) },
-  { label : "Done", action : () => { phase.value = "setup"; gameNumber++; stopSpeaking(); say(t("Checkers.")) } },
+  EXPLAIN,
 ])
 
-const setupChoices = [
-  ...LEVELS.map((l) => ({ label : LEVEL_LABEL[l], action : () => setLevel(l) })),
-  { label : "I Go First", action : () => setStarts(true) },
-  { label : "You Go First", action : () => setStarts(false) },
+// ---- the game's menu and its preferences
+
+const summary = computed(() => keptGame() && phase.value == "menu" ? t("Goes back to your game.")
+  : t(LEVEL_LABEL[level.value]) + "." + " " + (playerStarts.value ? t("You go first.") : t("I go first.")))
+const prefGroups = computed(() => [
+  { title : "Level", options : LEVELS.map((l) => ({ label : LEVEL_LABEL[l], chosen : level.value == l, action : () => setLevel(l) })) },
+  { title : "Who starts", options : [
+    { label : "I Go First", chosen : playerStarts.value, action : () => setStarts(true) },
+    { label : "You Go First", chosen : !playerStarts.value, action : () => setStarts(false) },
+  ] },
+])
+function showMenu() {
+  phase.value = "menu"
+  say(t("Checkers. Say play, learn, or preferences."))
+}
+function showPreferences() {
+  phase.value = "prefs"
+  say(t("Preferences. {0}. {1} Say what you want to change, or say done.", t(LEVEL_LABEL[level.value]),
+        playerStarts.value ? t("You go first.") : t("I go first.")))
+}
+const DONE = (action) => [{ label : "Done", action }, { label : "Back", action }]
+const menuChoices = [
+  { label : "Play", action : () => playGame() },
   { label : "Learn", action : startLesson },
-  { label : "Start", action : startGame },
-  { label : "Back", action : () => emit("done") },
+  { label : "Preferences", action : showPreferences },
+  EXPLAIN,
+  ...DONE(() => emit("done")),
 ]
+const prefsChoices = computed(() => [...prefGroups.value.flatMap((group) => group.options), EXPLAIN, ...DONE(showMenu)])
+const playDone = { label : "Done", action : () => done() }
 // the numbers: every word a square's number can have, so any square can be heard and a
 // move that isn't legal gets an answer
 // (not "to": it sounds like "two", and "twenty two" came out as "twenty to". numbersHeard
@@ -404,16 +484,20 @@ const setupChoices = [
 const numberWords = numberVocabulary(SQUARES)
 const playChoices = computed(() => [
   ...tools.value,
-  ...(phase.value == "learn" ? [] : [{ label : "Help", action : help }]),
+  playDone,
   { label : "numbers", words : numberWords, action : heardNumbers },
 ])
-useChoices(() => phase.value == "setup" ? setupChoices : playChoices.value, (text) => {
-  if (phase.value != "setup")
+const playing = () => phase.value == "play" || phase.value == "learn"
+useChoices(() => phase.value == "menu" ? menuChoices : phase.value == "prefs" ? prefsChoices.value : playChoices.value, (text) => {
+  if (playing())
     heardNumbers(text)
 })
 
-say(t("Checkers. {0}. {1} Say start, or say learn to hear how to play.", t(LEVEL_LABEL[level.value]),
-      playerStarts.value ? t("You go first.") : t("I go first.")))
+// back where the player was: in a game, or at the game's menu
+if (saved().playing)
+  playGame()
+else
+  showMenu()
 
 onBeforeUnmount(() => { gameNumber++; stopSpeaking() })
 </script>
@@ -422,7 +506,7 @@ onBeforeUnmount(() => { gameNumber++; stopSpeaking() })
 .play { gap : 0.7rem; }
 .board_area { flex : 1; display : flex; align-items : center; justify-content : center; min-height : 0; }
 .board {
-  width : min(100%, calc(100vh - 17rem));
+  width : min(100%, calc(100vh - 20.5rem));
   max-width : 36rem;
   aspect-ratio : 1;
   display : grid;
@@ -467,5 +551,4 @@ onBeforeUnmount(() => { gameNumber++; stopSpeaking() })
 .dot.mine { background : var(--gold); }
 .dot.theirs { background : var(--red); }
 .kingkey { margin-left : 0.9em; }
-.toolbar button { font-size : 1rem; padding : 0.6rem 0.2rem; }
 </style>
