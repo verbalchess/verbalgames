@@ -5,6 +5,8 @@ export const PLAY_PAGES = [
   [
     "The points are numbered 1 to 24 from your side. You move from 24 down to 1. Your home is 1 to 6, at the bottom right.",
     "Everything is said in these numbers, the computer's moves too.",
+    { voice : "You roll your own dice. When it is your turn, say “~Roll~”, or tap Roll on the board. “shake” works too." },
+    { touch : "You roll your own dice. When it is your turn, tap Roll on the board." },
     { voice : "Say the point a checker is on, then the point it goes to: “~13~ ~8~”. One number is enough when it leaves no doubt." },
     { voice : "From the bar, say “~bar~”. To take a checker off, say its point, then “~off~”: “~6~ ~off~”." },
     { voice : "“~Dice~” says your roll again. “~Pips~” says how far each side still has to go." },
