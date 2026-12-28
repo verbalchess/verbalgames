@@ -66,6 +66,18 @@ app does, and the page only exchanges messages with it: the same messages as the
 Verbal Chess apps, which have nothing about chess in them. (There are no store apps
 yet.)
 
+### Learn: how to play, for each game
+
+Every game has a **Learn** button on its first screen: a few short steps that explain
+the game and ask the player to make the move being taught, by voice or by tapping.
+The steps are said aloud and shown, and gone through with Back, Repeat, Next and Done.
+
+- `src/learn/useLesson.js` runs the steps. It is shared by every game.
+- Each game's steps are in its `lessons.js`: what is said, the position, the move asked
+  for, and what is said for a wrong one. The game's own screen shows them on its board.
+- `tests/lessons.test.mjs` checks that every step's position is legal and the move it
+  asks for can be made.
+
 ### Adding a game
 
 1. Its rules in a file with no screen and no voice in it, with tests in `tests/`.
@@ -75,7 +87,8 @@ yet.)
 4. Check that the speech model knows every word (a word it doesn't know is never heard).
    And watch for words that sound alike: "to" and "two" can't be told apart, so
    checkers listens only for "two" and works out which was meant (`numbers.js`).
-5. A line in `src/views/MenuView.vue` and in `src/App.vue`.
+5. Its `lessons.js`, for someone who has never played.
+6. A line in `src/views/MenuView.vue` and in `src/App.vue`.
 
 ### Backgammon: the dice and the computer player
 

@@ -21,6 +21,7 @@
     <div class="spacer"></div>
     <div class="row">
       <button @click="emit('done')">{{ t("Back") }}</button>
+      <button @click="startLesson">{{ t("Learn") }}</button>
       <button class="main" @click="startGame">{{ t("Start") }}</button>
     </div>
   </div>
@@ -45,7 +46,8 @@
         </template>
       </div>
     </div>
-    <p class="quiet key">
+    <p v-if="phase == 'learn'" class="quiet key">{{ t("How to play: step {0} of {1}", lesson.index.value + 1, lesson.count) }}</p>
+    <p v-else class="quiet key">
       <span class="dot mine"></span>{{ t("You") }}
       <span class="dot theirs"></span>{{ t("Computer") }} ({{ t(LEVEL_LABEL[level]) }})
       <span class="kingkey">K = {{ t("king") }}</span>
@@ -67,6 +69,9 @@ import { t, listOf, numberPhrase, numberVocabulary, numbersHeard } from "../../t
 import { BLACK, WHITE, SQUARES, sideOf, isKing, squareAt, legalMoves, play, newGame, positionsOf, standing,
          sameMove } from "./rules.js"
 import { LEVELS, computerMove } from "./computer.js"
+import { positionFrom } from "./rules.js"
+import { useLesson } from "../../learn/useLesson.js"
+import { STEPS } from "./lessons.js"
 
 const emit = defineEmits(["done"])
 
@@ -98,7 +103,7 @@ function setStarts(player) {
 
 // ---- the game
 
-const phase = ref("setup")            // setup, play
+const phase = ref("setup")            // setup, play, learn (the "how to play" lessons)
 const game = ref(newGame())
 const thinking = ref(false)
 const chosen = ref(0)                 // the square of the piece the player has named, waiting for where it goes
@@ -106,10 +111,12 @@ let lastSaid = ""
 let gameNumber = 0                    // a new game or leaving stops an answer still on its way
 
 // the side that moves first is Black, as the rules have it
-const playerSide = computed(() => playerStarts.value ? BLACK : WHITE)
+// (in the lessons the player always has the pieces that start on 1 to 12)
+const playerSide = computed(() => playerStarts.value || phase.value == "learn" ? BLACK : WHITE)
 const position = computed(() => { const all = positionsOf(game.value); return all[all.length - 1] })
 const state = computed(() => standing(game.value))
-const playersTurn = computed(() => !state.value.over && !thinking.value && position.value.turn == playerSide.value)
+const playersTurn = computed(() => (phase.value == "learn" ? lesson.asking.value : !state.value.over && !thinking.value) &&
+  position.value.turn == playerSide.value)
 const moves = computed(() => playersTurn.value ? legalMoves(position.value) : [])
 const lastMove = computed(() => game.value.moves[game.value.moves.length - 1] || null)
 
@@ -152,6 +159,13 @@ function ending() {
 function playerMoves(move) {
   if (!playersTurn.value)
     return
+  if (phase.value == "learn") {
+    // the lesson says whether it is the move it asked for, and then it is shown
+    chosen.value = 0
+    if (lesson.tried(move))
+      game.value = { ...game.value, moves : [...game.value.moves, move] }
+    return
+  }
   stopSpeaking()
   chosen.value = 0
   game.value = { ...game.value, moves : [...game.value.moves, move] }
@@ -338,9 +352,36 @@ function squareClass(square) {
   return { dark : true, last : last && (last.from == square || last.path.includes(square)) }
 }
 
+// ---- the "how to play" lessons (learn/useLesson.js)
+
+const lesson = useLesson({
+  steps : STEPS.map((step) => ({ ...step, say : t(step.say), hint : step.hint && t(step.hint), after : step.after && t(step.after) })),
+  show(step) {
+    chosen.value = 0
+    game.value = newGame(positionFrom(step.pieces, BLACK))
+  },
+  finished() {
+    phase.value = "setup"
+    game.value = newGame()
+    say(t("Checkers. Say start to play, or learn to hear it again."))
+  },
+})
+function startLesson() {
+  gameNumber++
+  thinking.value = false
+  phase.value = "learn"
+  lesson.start()
+}
+const lessonTools = [
+  { label : "Back", action : () => lesson.back() },
+  { label : "Repeat", action : () => lesson.repeat() },
+  { label : "Next", action : () => lesson.next() },
+  { label : "Done", action : () => lesson.leave() },
+]
+
 // ---- the buttons, which are also what the player can say (never more than five)
 
-const tools = computed(() => [
+const tools = computed(() => phase.value == "learn" ? lessonTools : [
   { label : "New Game", action : startGame },
   { label : "Undo", action : undo, disabled : thinking.value || game.value.moves.length < (playerStarts.value ? 1 : 2) },
   { label : "Repeat", action : repeat },
@@ -352,6 +393,7 @@ const setupChoices = [
   ...LEVELS.map((l) => ({ label : LEVEL_LABEL[l], action : () => setLevel(l) })),
   { label : "I Go First", action : () => setStarts(true) },
   { label : "You Go First", action : () => setStarts(false) },
+  { label : "Learn", action : startLesson },
   { label : "Start", action : startGame },
   { label : "Back", action : () => emit("done") },
 ]
@@ -362,15 +404,15 @@ const setupChoices = [
 const numberWords = numberVocabulary(SQUARES)
 const playChoices = computed(() => [
   ...tools.value,
-  { label : "Help", action : help },
+  ...(phase.value == "learn" ? [] : [{ label : "Help", action : help }]),
   { label : "numbers", words : numberWords, action : heardNumbers },
 ])
 useChoices(() => phase.value == "setup" ? setupChoices : playChoices.value, (text) => {
-  if (phase.value == "play")
+  if (phase.value != "setup")
     heardNumbers(text)
 })
 
-say(t("Checkers. {0}. {1} Say start.", t(LEVEL_LABEL[level.value]),
+say(t("Checkers. {0}. {1} Say start, or say learn to hear how to play.", t(LEVEL_LABEL[level.value]),
       playerStarts.value ? t("You go first.") : t("I go first.")))
 
 onBeforeUnmount(() => { gameNumber++; stopSpeaking() })

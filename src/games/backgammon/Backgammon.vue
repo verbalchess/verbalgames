@@ -21,6 +21,7 @@
     <div class="spacer"></div>
     <div class="row">
       <button @click="emit('done')">{{ t("Back") }}</button>
+      <button @click="startLesson">{{ t("Learn") }}</button>
       <button class="main" @click="startGame">{{ t("Start") }}</button>
     </div>
   </div>
@@ -71,7 +72,8 @@
         </g>
       </svg>
     </div>
-    <p class="quiet key">
+    <p v-if="phase == 'learn'" class="quiet key">{{ t("How to play: step {0} of {1}", lesson.index.value + 1, lesson.count) }}</p>
+    <p v-else class="quiet key">
       <span class="dot mine_dot"></span>{{ t("You") }} · {{ pips(0) }}
       <span class="dot theirs_dot"></span>{{ t("Computer") }} ({{ t(LEVEL_LABEL[level]) }}{{ playedBy == "simple" && NEEDS_GREBE[level] ? ", " + t("simple player") : "" }}) · {{ pips(1) }}
     </p>
@@ -95,6 +97,9 @@ import { BAR, OFF, startPosition, legalPlays, nextSteps, applyStep, applyPlay, e
 import { LEVELS, NEEDS_GREBE, computerPlay } from "./computer.js"
 import { analyze, loadGrebe } from "./grebe.js"
 import { elementsHeard, wishes, BAR_WORD, OFF_WORD } from "./heard.js"
+import { positionFrom } from "./rules.js"
+import { useLesson } from "../../learn/useLesson.js"
+import { STEPS } from "./lessons.js"
 
 const emit = defineEmits(["done"])
 
@@ -118,7 +123,8 @@ function setLevel(l) {
 
 // ---- the game: the dice of the whole game, rolled at its start, and the turns played
 
-const phase = ref("setup")            // setup, play
+const phase = ref("setup")            // setup, play, learn (the "how to play" lessons)
+const taught = ref(null)              // in a lesson: { position, roll } for the step (roll null: nothing to move)
 const dice = ref(rollGame())
 const first = ref(PLAYER)             // who won the opening roll
 const turns = ref([])                 // the plays made, one per turn (an empty play when nothing could move)
@@ -136,6 +142,8 @@ const sideOf = (n) => (first.value + n) % 2
 
 // the position at the start of the current turn
 const turnStart = computed(() => {
+  if (phase.value == "learn" && taught.value)
+    return taught.value.position
   let position = startPosition(first.value)
   for (const play of turns.value)
     position = endTurn(applyPlay(position, play))
@@ -144,10 +152,11 @@ const turnStart = computed(() => {
 // and now, with the player's steps so far
 const position = computed(() => applyPlay(turnStart.value, made.value))
 const state = computed(() => standing(position.value))
-const roll = computed(() => rollOf(turns.value.length))
-const rollSide = computed(() => sideOf(turns.value.length))
-const plays = computed(() => state.value.over ? [[]] : legalPlays(turnStart.value, roll.value))
-const playersTurn = computed(() => !state.value.over && !thinking.value && rollSide.value == PLAYER)
+const learning = computed(() => phase.value == "learn")
+const roll = computed(() => learning.value ? (taught.value?.roll || [0, 0]) : rollOf(turns.value.length))
+const rollSide = computed(() => learning.value ? PLAYER : sideOf(turns.value.length))
+const plays = computed(() => state.value.over || (learning.value && !taught.value?.roll) ? [[]] : legalPlays(turnStart.value, roll.value))
+const playersTurn = computed(() => learning.value ? lesson.asking.value : !state.value.over && !thinking.value && rollSide.value == PLAYER)
 const options = computed(() => playersTurn.value ? nextSteps(plays.value, made.value) : [])
 
 const pips = (side) => pipCount(position.value, side)
@@ -289,12 +298,17 @@ function leftToPlay() {
 }
 
 function takeStep(move) {
-  made.value = [...made.value, move]
   pending.value = 0
+  // in a lesson, only the step it asked for is made
+  if (learning.value && !lesson.tried(move))
+    return
+  made.value = [...made.value, move]
 }
 
 // the turn is over when nothing more can be played
 function afterSteps(saidSoFar = "") {
+  if (learning.value)
+    return                                          // (takeStep has told the lesson)
   if (options.value.length > 0 && !state.value.over) {
     tell([saidSoFar, leftToPlay()].filter((s) => s).join(" "))
     return
@@ -498,7 +512,7 @@ const checkerY = (p, i) => p >= 13 ? TOP + R + 1 + i * (2 * R - 3) : H - TOP - R
 const countOn = (side, p) => position.value.men[side][side == PLAYER ? p : opposite(p)]
 
 const shownDice = computed(() => {
-  if (state.value.over)
+  if (state.value.over || (learning.value && !taught.value?.roll))
     return []
   const used = made.value.map((m) => m.die)
   return diceToPlay(roll.value).map((value) => {
@@ -510,9 +524,42 @@ const shownDice = computed(() => {
 })
 const diceX = computed(() => (rollSide.value == PLAYER ? RIGHT : LEFT) + 3 * PW - shownDice.value.length * 27 + 5)
 
+// ---- the "how to play" lessons (learn/useLesson.js)
+
+const lesson = useLesson({
+  steps : STEPS.map((step) => ({ ...step, say : t(step.say), hint : step.hint && t(step.hint), after : step.after && t(step.after) })),
+  show(step) {
+    pending.value = 0
+    if (step.keep)
+      return                                        // the same turn goes on
+    made.value = []
+    taught.value = { position : positionFrom(step.mine, step.theirs, PLAYER), roll : step.roll }
+  },
+  finished() {
+    phase.value = "setup"
+    taught.value = null
+    made.value = []
+    say(t("Backgammon. Say start to play, or learn to hear it again."))
+  },
+})
+function startLesson() {
+  gameNumber++
+  thinking.value = false
+  turns.value = []
+  made.value = []
+  phase.value = "learn"
+  lesson.start()
+}
+const lessonTools = [
+  { label : "Back", action : () => lesson.back() },
+  { label : "Repeat", action : () => lesson.repeat() },
+  { label : "Next", action : () => lesson.next() },
+  { label : "Done", action : () => lesson.leave() },
+]
+
 // ---- the buttons, which are also what the player can say (never more than five)
 
-const tools = computed(() => [
+const tools = computed(() => learning.value ? lessonTools : [
   { label : "New Game", action : startGame },
   { label : "Undo", action : undo, disabled : thinking.value || (made.value.length == 0 && !turns.value.some((play, n) => sideOf(n) == PLAYER && play.length > 0)) },
   { label : "Repeat", action : repeat },
@@ -522,6 +569,7 @@ const tools = computed(() => [
 
 const setupChoices = [
   ...LEVELS.map((l) => ({ label : LEVEL_LABEL[l], action : () => setLevel(l) })),
+  { label : "Learn", action : startLesson },
   { label : "Start", action : startGame },
   { label : "Back", action : () => emit("done") },
 ]
@@ -529,17 +577,15 @@ const setupChoices = [
 const moveWords = [...numberVocabulary(24), BAR_WORD, OFF_WORD]
 const playChoices = computed(() => [
   ...tools.value,
-  { label : "Help", action : help },
-  { label : "Dice", action : sayDice },
-  { label : "Pips", action : sayPips },
+  ...(learning.value ? [] : [{ label : "Help", action : help }, { label : "Dice", action : sayDice }, { label : "Pips", action : sayPips }]),
   { label : "move", words : moveWords, action : heardMove },
 ])
 useChoices(() => phase.value == "setup" ? setupChoices : playChoices.value, (text) => {
-  if (phase.value == "play")
+  if (phase.value != "setup")
     heardMove(text)
 })
 
-say(t("Backgammon. {0}. Say start.", t(LEVEL_LABEL[level.value])))
+say(t("Backgammon. {0}. Say start, or say learn to hear how to play.", t(LEVEL_LABEL[level.value])))
 
 onBeforeUnmount(() => { gameNumber++; stopSpeaking() })
 </script>
