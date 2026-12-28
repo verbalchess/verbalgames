@@ -7,6 +7,7 @@
 // also a translated voice command: see spoken().
 
 import { voice } from "../voice/voice.js"
+import * as numbers from "./numbers.js"
 
 const PHRASES = {}
 
@@ -23,6 +24,12 @@ export function t(phrase, ...values) {
 export function numberWord(n) {
   return (NUMBER_WORDS[voice.lang] || NUMBER_WORDS.en)[n]
 }
+
+// ---- numbers up to 99, said and heard ("twenty two"), in the player's language (numbers.js)
+
+export const numberPhrase = (n) => numbers.numberPhrase(n, voice.lang)
+export const numberVocabulary = (max) => numbers.numberVocabulary(max, voice.lang)
+export const numbersHeard = (text, max, skip = []) => numbers.numbersHeard(text, max, voice.lang, skip)
 
 // A button's words as the recognizer hears them: "New Game" -> "new game"
 export function spoken(label) {
