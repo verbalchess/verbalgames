@@ -8,7 +8,12 @@ You say what's on a button, and the program says what it does. Every screen work
 voice, and every screen also works by tapping. It's for anyone who would rather talk
 than tap: people who can't use their hands, and people whose hands are busy.
 
-**This is a first version.** One game, in English: four in a row against the computer.
+**This is an early version,** in English, with two games against the computer:
+
+- **Four in a row.** Say a number from one to seven.
+- **Checkers** (American checkers, also called English draughts). Say the square a piece
+  is on and the square it goes to: "eleven fifteen". Every dark square shows its number,
+  the way checkers books number them.
 
 ## Run it
 
@@ -41,10 +46,11 @@ browser's console: `verbalHeard("four")`.
       browserListen.js    listening in a browser (Vosk in the page)
       browserSpeak.js     speaking in a browser (the device's voices)
       nativeBridge.js     the messages to and from a store app
-    src/games/fourinarow/
+    src/games/fourinarow/   and src/games/checkers/, each with
       rules.js            the rules, nothing else
       computer.js         the computer player
-      FourInARow.vue      the screens
+      FourInARow.vue      the screens (Checkers.vue)
+    src/text/numbers.js numbers said and heard ("twenty two")
     src/text/text.js    everything shown and said goes through t(), ready for translation
     src/views/          the start screen and the menu
 
@@ -61,7 +67,18 @@ yet.)
    than five buttons in a toolbar.
 3. Say everything that is shown: someone may be playing without looking.
 4. Check that the speech model knows every word (a word it doesn't know is never heard).
+   And watch for words that sound alike: "to" and "two" can't be told apart, so
+   checkers listens only for "two" and works out which was meant (`numbers.js`).
 5. A line in `src/views/MenuView.vue` and in `src/App.vue`.
+
+### The checkers rules, as built
+
+A man moves one square diagonally forward, and a king one square either way. A jump must
+be taken when there is one, any of them, and it goes on with the same piece while it can.
+A man reaching the far row is crowned and its move ends there. The side with no move
+loses. It's a draw after 40 moves each with no capture and no crowning, or when the same
+position comes a third time. The computer has no opening book or endgame tables: it is
+for ordinary players, and a tournament player will beat it.
 
 ## Not done yet
 

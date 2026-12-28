@@ -3,6 +3,7 @@
   <StartView v-if="screen == 'start'" @started="screen = 'menu'" />
   <MenuView v-else-if="screen == 'menu'" @open="(game) => screen = game" />
   <FourInARow v-else-if="screen == 'fourinarow'" @done="screen = 'menu'" />
+  <Checkers v-else-if="screen == 'checkers'" @done="screen = 'menu'" />
 </template>
 
 <script setup>
@@ -10,6 +11,7 @@ import { ref } from "vue"
 import StartView from "./views/StartView.vue"
 import MenuView from "./views/MenuView.vue"
 import FourInARow from "./games/fourinarow/FourInARow.vue"
+import Checkers from "./games/checkers/Checkers.vue"
 
 const screen = ref("start")
 </script>

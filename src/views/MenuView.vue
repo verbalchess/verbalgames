@@ -1,4 +1,4 @@
-<!-- The list of games. One for now. -->
+<!-- The list of games. -->
 <template>
   <div class="screen">
     <h1>{{ t("Verbal Games") }}</h1>
@@ -23,10 +23,11 @@ const emit = defineEmits(["open"])
 
 const choices = [
   { label : "Four in a Row", action : () => emit("open", "fourinarow") },
+  { label : "Checkers", action : () => emit("open", "checkers") },
 ]
 useChoices(() => choices)
 
-onMounted(() => say(t("Verbal Games. Say: four in a row.")))
+onMounted(() => say(t("Verbal Games. Say: four in a row, or checkers.")))
 </script>
 
 <style scoped>
