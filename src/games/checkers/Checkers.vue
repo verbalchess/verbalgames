@@ -16,13 +16,15 @@
       <div class="board">
         <template v-for="row in 8" :key="row">
           <div v-for="column in 8" :key="column" class="square" :class="squareClass(shown(row - 1, column - 1))"
-               @click="clicked(shown(row - 1, column - 1))">
+               :data-square="shown(row - 1, column - 1)" @click="clicked(shown(row - 1, column - 1))">
             <template v-if="shown(row - 1, column - 1)">
               <!-- the square's number is what the player says, so it is on the piece too -->
               <div v-if="pieceOn(shown(row - 1, column - 1))" class="piece" :class="pieceClass(shown(row - 1, column - 1))">
                 <span class="on">{{ shown(row - 1, column - 1) }}</span>
                 <span v-if="isKing(pieceOn(shown(row - 1, column - 1)))" class="crown" :aria-label="t('king')">K</span>
               </div>
+              <!-- a piece that is being jumped stays until the jump has passed over it -->
+              <div v-else-if="jumped[shown(row - 1, column - 1)]" class="piece" :class="jumped[shown(row - 1, column - 1)]"></div>
               <span v-else class="number" :class="{ target : isTarget(shown(row - 1, column - 1)) }">{{ shown(row - 1, column - 1) }}</span>
             </template>
           </div>
@@ -44,7 +46,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue"
 import VoiceLine from "../../components/VoiceLine.vue"
 import GameMenu from "../../components/GameMenu.vue"
 import ChoicesScreen from "../../components/ChoicesScreen.vue"
@@ -228,7 +230,8 @@ function playerMoves(move) {
 function computerPlays(before) {
   thinking.value = true
   const thisGame = gameNumber
-  // after a moment: the player's move is drawn first (the hard level thinks for about a second)
+  // after a moment: the player's piece arrives first, and an instant answer is hard to follow
+  // (the hard level then thinks for about a second)
   setTimeout(() => {
     if (thisGame != gameNumber)
       return
@@ -243,7 +246,7 @@ function computerPlays(before) {
     else if (moves.value[0]?.captured.length)
       said.push(t("You must jump."))
     tell(said.filter((s) => s).join(" "))
-  }, 350)
+  }, 800)
 }
 
 // ---- what the player said: one number (a piece, or where the chosen piece goes) or
@@ -400,8 +403,67 @@ function squareClass(square) {
   if (!square)
     return { light : true }
   const last = lastMove.value
-  return { dark : true, last : last && (last.from == square || last.path.includes(square)) }
+  return { dark : true, last : last && (last.from == square || last.path.includes(square)), sliding : sliding.value == square }
 }
+
+// ---- the piece just moved is seen sliding to its square, hop by hop for a jump, and
+// the pieces it jumps stay until it has passed over them. The computer's piece goes
+// slower, to be followed. Anything else (undo, a new game, a lesson's position) is
+// simply shown.
+
+const STILL = typeof matchMedia == "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+const MY_HOP_MS = 260, ITS_HOP_MS = 600
+const sliding = ref(0)                // the square the moving piece is going to
+const jumped = ref({})                // square: the class of a jumped piece still shown
+let slide = 0                         // a newer move drops what was still being shown
+
+// where a square is on the screen: its row and column there
+function placeOf(square) {
+  for (let row = 0; row < 8; row++)
+    for (let column = 0; column < 8; column++)
+      if (shown(row, column) == square)
+        return { row, column }
+}
+
+watch(() => game.value.moves, (now, before) => {
+  const mine = ++slide
+  sliding.value = 0
+  jumped.value = {}
+  if (STILL || now.length != before.length + 1 || !before.every((move, i) => sameMove(move, now[i])))
+    return
+  const move = now[now.length - 1]
+  const all = positionsOf(game.value)
+  const was = all[all.length - 2].board             // the board before the move
+  const its = sideOf(was[move.from]) != playerSide.value
+  const hop = its ? ITS_HOP_MS : MY_HOP_MS
+  const end = placeOf(move.to)
+  // a piece is 82% of its square, so a square is 122% of the piece
+  const frames = [move.from, ...move.path].map((square) => {
+    const at = placeOf(square)
+    return { transform : `translate(${(at.column - end.column) * 122}%, ${(at.row - end.row) * 122}%)` }
+  })
+  jumped.value = Object.fromEntries(move.captured.map((square) =>
+    [square, { [sideOf(was[square]) == playerSide.value ? "mine" : "theirs"] : true, king : isKing(was[square]) }]))
+  move.captured.forEach((square, i) => setTimeout(() => {
+    if (mine == slide)
+      jumped.value = { ...jumped.value, [square] : null }
+  }, hop * (i + 0.6)))
+  sliding.value = move.to
+  nextTick(() => {
+    const piece = document.querySelector(`.square[data-square="${move.to}"] .piece`)
+    const moving = piece?.animate?.(frames, { duration : hop * move.path.length, easing : "ease-in-out" })
+    const landed = () => {
+      if (mine == slide) {
+        sliding.value = 0
+        jumped.value = {}
+      }
+    }
+    if (moving)
+      moving.finished.then(landed, landed)
+    else
+      landed()
+  })
+})
 
 // ---- the "how to play" lessons (learn/useLesson.js)
 
@@ -521,6 +583,8 @@ onBeforeUnmount(() => { gameNumber++; stopSpeaking() })
 .number.target { color : var(--navy); }
 .number.target::before { content : ""; position : absolute; inset : 16%; border-radius : 50%; background : rgba(255, 255, 255, 0.9); z-index : -1; }
 .square { z-index : 0; }
+/* the square a piece is sliding to: the piece passes over the others */
+.square.sliding { z-index : 5; }
 .piece {
   position : absolute; inset : 9%; border-radius : 50%;
   display : flex; align-items : center; justify-content : center;
