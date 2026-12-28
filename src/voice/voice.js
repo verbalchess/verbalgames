@@ -14,6 +14,8 @@
 //                                language; handler(text) gets what was heard
 //   say(text)                    says it; the promise resolves when it has been said
 //   stopSpeaking()
+//   show(text)                   puts it on the line that shows what is said, without
+//                                saying it: for anything longer than a few words
 //   matchPhrase(text, phrases)   which of the phrases was heard, or null
 
 import { reactive } from "vue"
@@ -239,6 +241,12 @@ export function say(text) {
     queue.push({ text, resolve })
     speakNext()
   })
+}
+
+// Shown where what is said is shown (components/VoiceLine.vue), and not said
+export function show(text) {
+  stopSpeaking()
+  voice.said = text
 }
 
 // stops what is being said and drops what was waiting

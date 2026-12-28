@@ -95,8 +95,8 @@ yet.)
   as the buttons, so a page can't disagree with what the program listens for, in any
   language. A paragraph can be for voice players only, or for those who tap.
 - **Nothing long is said without being asked.** The device's voices are for a move or a
-  few words. Pages and news are read aloud only with Say. (Learn's steps are spoken:
-  that is what Learn is.)
+  few words. Pages and news are read aloud only with Say. Learn is silent too: each step is shown, and Say reads it.
+  A new game opens with "Let's play."
 
 A new game copies this shape: its `.vue` file uses `GameMenu` and `ChoicesScreen`, keeps
 its unfinished game with `store()`, and has an `explainPages.js` for its play screen.
@@ -105,8 +105,8 @@ its unfinished game with `store()`, and has an `explainPages.js` for its play sc
 
 Every game has **Learn** on its menu: a few short steps that explain
 the game and ask the player to make the move being taught, by voice or by tapping.
-The steps are said aloud and shown, and gone through with Back, Repeat, Next and Explain,
-with Done at the top.
+The steps are shown, not spoken, and gone through with Back, Say, Next and Explain,
+with Done at the top. Say reads a step aloud for anyone who wants it.
 
 - `src/learn/useLesson.js` runs the steps. It is shared by every game.
 - Each game's steps are in its `lessons.js`: what is said, the position, the move asked

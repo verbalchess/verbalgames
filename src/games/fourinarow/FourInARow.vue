@@ -111,11 +111,10 @@ function startGame() {
   winLine.value = null
   thinking.value = false
   phase.value = "play"
-  const levelSaid = t(LEVEL_LABEL[level.value]) + ". "
   if (playerStarts.value)
-    tell(levelSaid + t("You go first. Say a number from one to seven."))
+    tell(t("Let's play."))
   else
-    computerPlays(levelSaid + t("I go first."))
+    computerPlays(t("Let's play."))
 }
 
 // ---- a game that isn't finished is kept, with whether the player was in it: Play
@@ -157,7 +156,7 @@ function playGame() {
   phase.value = "play"
   const before = t("Back to your game.")
   if (playerToMove(board.value) == playerNumber.value)
-    tell(before + " " + t("Your turn.") + " " + t("Say new game to start over."))
+    tell(before + " " + t("Your turn."))
   else
     computerPlays(before)
 }
@@ -320,7 +319,7 @@ function startLesson() {
 const EXPLAIN = { label : "Explain", words : ["explain", "help"], action : () => explain() }
 const lessonTools = [
   { label : "Back", action : () => lesson.back() },
-  { label : "Repeat", action : () => lesson.repeat() },
+  { label : "Say", action : () => lesson.sayStep() },
   { label : "Next", action : () => lesson.next() },
   EXPLAIN,
 ]

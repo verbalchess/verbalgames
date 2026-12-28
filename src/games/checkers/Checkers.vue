@@ -116,7 +116,6 @@ function tell(text) {
 
 // "eleven to fifteen", "fifteen to twenty two to twenty nine"
 const route = (move) => [move.from, ...move.path].map(N).join(" " + t("to") + " ")
-const example = () => moves.value.length ? N(moves.value[0].from) + ", " + N(moves.value[0].to) : ""
 
 function startGame() {
   gameNumber++
@@ -125,11 +124,10 @@ function startGame() {
   thinking.value = false
   chosen.value = 0
   phase.value = "play"
-  const levelSaid = t(LEVEL_LABEL[level.value]) + ". "
   if (playerStarts.value)
-    tell(levelSaid + t("You go first. Your pieces are at the bottom. Say the number of a piece, then the number of the square it goes to. For example: {0}.", example()))
+    tell(t("Let's play."))
   else
-    computerPlays(levelSaid + t("I go first. Your pieces are at the bottom."))
+    computerPlays(t("Let's play."))
 }
 
 // ---- a game that isn't finished is kept, with whether the player was in it: Play
@@ -175,7 +173,7 @@ function playGame() {
   phase.value = "play"
   const before = t("Back to your game.")
   if (position.value.turn == playerSide.value)
-    tell(before + " " + t("Your turn.") + " " + (moves.value[0]?.captured.length ? t("You must jump.") + " " : "") + t("Say new game to start over."))
+    tell(before + " " + t("Your turn.") + (moves.value[0]?.captured.length ? " " + t("You must jump.") : ""))
   else
     computerPlays(before)
 }
@@ -244,8 +242,6 @@ function computerPlays(before) {
       said.push(ending())
     else if (moves.value[0]?.captured.length)
       said.push(t("You must jump."))
-    else if (game.value.moves.length == 1)
-      said.push(t("Say the number of a piece, then the number of the square it goes to. For example: {0}.", example()))
     tell(said.filter((s) => s).join(" "))
   }, 350)
 }
@@ -430,7 +426,7 @@ function startLesson() {
 const EXPLAIN = { label : "Explain", words : ["explain", "help"], action : () => explain() }
 const lessonTools = [
   { label : "Back", action : () => lesson.back() },
-  { label : "Repeat", action : () => lesson.repeat() },
+  { label : "Say", action : () => lesson.sayStep() },
   { label : "Next", action : () => lesson.next() },
   EXPLAIN,
 ]

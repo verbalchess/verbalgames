@@ -201,7 +201,7 @@ async function startGame(kept = null) {
   thinking.value = false
   playedBy.value = ""
   phase.value = "play"
-  let before = kept ? t("Back to your game.") + " " : t(LEVEL_LABEL[level.value]) + ". "
+  let before = kept ? t("Back to your game.") + " " : t("Let's play.") + " "
   if (NEEDS_GREBE[level.value] && !grebeReady) {
     thinking.value = true
     tell(t("Getting the computer player ready."))
@@ -310,9 +310,6 @@ async function advance(before = "", opening = false) {
       }
       if (turnStart.value.men[PLAYER][BAR] > 0)
         parts.push(t("You are on the bar."))
-      else if (turns.value.length <= 1 && !told)
-        parts.push(t("Say the point a checker is on, then the point it goes to. For example: {0}.", example()))
-      told = true
       break
     }
     if (!(opening && turns.value.length == 0))
@@ -336,11 +333,6 @@ async function advance(before = "", opening = false) {
     turns.value = [...turns.value, answer.play]
   }
   tell(parts.join(" "))
-}
-let told = false
-const example = () => {
-  const move = options.value[0]
-  return move ? place(PLAYER, move.from) + ", " + place(PLAYER, move.to) : ""
 }
 
 // ---- the player's steps
@@ -614,7 +606,7 @@ function startLesson() {
 const EXPLAIN = { label : "Explain", words : ["explain", "help"], action : () => explain() }
 const lessonTools = [
   { label : "Back", action : () => lesson.back() },
-  { label : "Repeat", action : () => lesson.repeat() },
+  { label : "Say", action : () => lesson.sayStep() },
   { label : "Next", action : () => lesson.next() },
   EXPLAIN,
 ]

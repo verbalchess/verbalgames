@@ -64,10 +64,10 @@ export const gamePreferencesPages = (whoStarts) => [
 
 export const LEARN_PAGES = [
   [
-    "Learn goes one step at a time. Each step is said aloud, and shown in the line near the top.",
-    "When a step asks for a move, make it, by voice or by tapping. A wrong move does no harm: you are told what the step wanted.",
-    "Next goes on. Back goes to the step before. Repeat says the step again. Done, at the top, leaves.",
-    { voice : "Say: “~Next~”, “~Back~”, “~Repeat~”, “~Done~”." },
+    "Learn goes one step at a time. Each step is shown in the line near the top, to read at your own pace. It isn't read aloud unless you ask: Say.",
+    "When a step asks for a move, make it, by voice or by tapping. A wrong move does no harm: the step says what it wanted.",
+    "Next goes on. Back goes to the step before. Done, at the top, leaves.",
+    { voice : "Say: “~Next~”, “~Back~”, “~Say~”, “~Done~”." },
   ],
 ]
 
