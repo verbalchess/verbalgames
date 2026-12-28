@@ -69,6 +69,11 @@
             <text :x="diceX + i * 54 + 22" :y="H / 2 + 9">{{ die.value }}</text>
           </g>
         </g>
+        <!-- the player's dice wait to be rolled: tap here, or say "roll" -->
+        <g v-if="needRoll && !catching && !learning" class="roll_button" role="button" :aria-label="t('Roll')" @click.stop="rollNow">
+          <rect :x="RIGHT + 3 * PW - 80" :y="H / 2 - 30" width="160" height="60" rx="14" />
+          <text :x="RIGHT + 3 * PW" :y="H / 2 + 10">{{ t("Roll") }}</text>
+        </g>
         <!-- a checker on its way: moved by the program, or dragged -->
         <g v-if="flyer" class="flyer">
           <circle :cx="flyer.x" :cy="flyer.y" :r="R" :class="flyer.side == 0 ? 'mine' : 'theirs'" />
@@ -166,7 +171,14 @@ const learning = computed(() => phase.value == "learn")
 const roll = computed(() => learning.value ? (taught.value?.roll || [0, 0]) : rollOf(turns.value.length))
 const rollSide = computed(() => learning.value ? PLAYER : sideOf(turns.value.length))
 const plays = computed(() => state.value.over || (learning.value && !taught.value?.roll) ? [[]] : legalPlays(turnStart.value, roll.value))
-const playersTurn = computed(() => learning.value ? lesson.asking.value : !state.value.over && !thinking.value && rollSide.value == PLAYER)
+// The player rolls their own dice: "roll" (or "shake"), or the Roll button on the board.
+// The dice of the whole game are already there (rollGame); rolling shows the next ones.
+const opened = ref(false)             // the opening roll has been made
+const rolledFor = ref(-1)             // the turn the player has rolled for
+const needRoll = computed(() => phase.value == "play" && !state.value.over && !thinking.value &&
+  (!opened.value || (rollSide.value == PLAYER && rolledFor.value != turns.value.length)))
+const playersTurn = computed(() => learning.value ? lesson.asking.value
+  : !state.value.over && !thinking.value && rollSide.value == PLAYER && !needRoll.value)
 const options = computed(() => playersTurn.value ? nextSteps(plays.value, made.value) : [])
 
 const pips = (side) => pipCount(position.value, side)
@@ -215,7 +227,10 @@ async function startGame(kept = null) {
   pending.value = 0
   thinking.value = false
   playedBy.value = ""
+  opened.value = !!kept
+  rolledFor.value = -1
   phase.value = "play"
+  nextTick(showAsItIs)                // a game gone back to is shown as it stands, not played through again
   let before = kept ? t("Back to your game.") + " " : t("Let's play.") + " "
   if (NEEDS_GREBE[level.value] && !grebeReady) {
     thinking.value = true
@@ -229,10 +244,27 @@ async function startGame(kept = null) {
   }
   if (kept)
     return advance(before.trim())
-  const [mine, theirs] = dice.value.first
-  before += t("You rolled {0}, I rolled {1}.", N(mine), N(theirs)) + " " +
-            (first.value == PLAYER ? t("You go first.") : t("I go first."))
-  advance(before, true)
+  tell(before + t("Your roll."))
+}
+
+// The player rolls: the opening roll (a die each), or the dice of their turn
+function rollNow() {
+  if (!needRoll.value)
+    return
+  stopSpeaking()
+  if (!opened.value) {
+    opened.value = true
+    showRoll(0)
+    if (first.value == PLAYER)
+      rolledFor.value = 0                           // the opening roll is the first turn's roll
+    const [mine, theirs] = dice.value.first
+    advance(t("You rolled {0}, I rolled {1}.", N(mine), N(theirs)) + " " +
+            (first.value == PLAYER ? t("You go first.") : t("I go first.")), true)
+    return
+  }
+  rolledFor.value = turns.value.length
+  showRoll(turns.value.length)
+  advance()
 }
 
 // ---- a game that isn't finished is kept, with whether the player was in it: Play
@@ -316,6 +348,10 @@ async function advance(before = "", opening = false) {
     const side = rollSide.value
     const nothing = plays.value.length == 1 && plays.value[0].length == 0
     if (side == PLAYER) {
+      if (rolledFor.value != turns.value.length) {
+        parts.push(t("Your roll."))                 // the player rolls: rollNow() carries on from here
+        break
+      }
       if (!(opening && turns.value.length == 0))
         parts.push(t("You rolled {0}.", rollWords(roll.value)))
       if (nothing) {
@@ -327,8 +363,10 @@ async function advance(before = "", opening = false) {
         parts.push(t("You are on the bar."))
       break
     }
-    if (!(opening && turns.value.length == 0))
+    if (!(opening && turns.value.length == 0)) {
+      showRoll(turns.value.length)
       parts.push(t("I rolled {0}.", rollWords(roll.value)))
+    }
     if (nothing) {
       parts.push(t("I can't move."))
       turns.value = [...turns.value, []]
@@ -458,6 +496,8 @@ function why(from, to) {
 }
 
 function heardMove(text) {
+  if (needRoll.value && !learning.value)
+    return tell(t("Roll first."))
   if (!playersTurn.value)
     return
   const readings = elementsHeard(text, voice.lang)
@@ -506,6 +546,8 @@ function moveTo(from, to) {
 }
 
 function clicked(p) {
+  if (needRoll.value && !learning.value)
+    return tell(t("Roll first."))
   if (justDragged || !playersTurn.value)
     return
   const chosen = pending.value
@@ -611,7 +653,12 @@ function dragStop() {
 // first. Anything else (undo, a new game, a lesson's next position) is simply shown.
 
 const STILL = typeof matchMedia == "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+// The player's own checkers move briskly: they know where they are going. The computer's
+// turn is slow enough to follow: a look at its dice, then one checker at a time.
 const FLY_MS = 320, SPIN_MS = 650
+const ITS_FLY_MS = 800                // one of the computer's checkers crossing the board
+const ITS_LOOK_MS = 700               // after its dice stop, before its first checker
+const ITS_BETWEEN_MS = 450            // between its checkers
 const shownMen = ref(null)            // the checkers as drawn while catching up; null: as they are
 const flying = ref(null)              // { side, x, y }: a checker in the air
 const spinning = ref(false)
@@ -624,7 +671,10 @@ let dropped = false
 
 const seenMen = computed(() => shownMen.value || position.value.men)
 const flyer = computed(() => drag.value?.moved ? { side : PLAYER, x : drag.value.x, y : drag.value.y } : flying.value)
-const lagging = computed(() => (spinning.value || waiting.value > 0) && diceView.value)
+// while its checkers are still on their way, the computer's dice stay in sight
+const catching = computed(() => spinning.value || waiting.value > 0 || shownMen.value != null)
+const lagging = computed(() => diceView.value &&
+  (spinning.value || waiting.value > 0 || (shownMen.value != null && diceView.value.side != PLAYER)))
 const seenDice = computed(() => lagging.value ? diceView.value.faces.map((value) => ({ value, used : false })) : shownDice.value)
 const seenDiceSide = computed(() => lagging.value ? diceView.value.side : rollSide.value)
 
@@ -663,7 +713,7 @@ async function fly(step) {
   men[side][move.from]--
   const mine = showing, began = performance.now()
   for (;;) {
-    const part = Math.min(1, (performance.now() - began) / FLY_MS)
+    const part = Math.min(1, (performance.now() - began) / (side == PLAYER ? FLY_MS : ITS_FLY_MS))
     const eased = part < 0.5 ? 2 * part * part : 1 - 2 * (1 - part) * (1 - part)
     flying.value = { side, x : from.x + (to.x - from.x) * eased, y : from.y + (to.y - from.y) * eased }
     if (part >= 1)
@@ -701,13 +751,21 @@ async function catchUp() {
   const mine = showing
   while (queue.length > 0) {
     const item = queue.shift()
+    // the pauses that make the computer's turn easy to follow
+    const its = !item.roll && item.side != PLAYER
+    if (its)
+      await pause(last?.roll ? ITS_LOOK_MS : last && !last.roll && last.side != PLAYER ? ITS_BETWEEN_MS : 0)
+    if (mine != showing)
+      return
     await (item.roll ? spin(item) : fly(item))
     if (mine != showing)
       return
+    last = item
   }
   running = false
   shownMen.value = null
 }
+let last = null                       // what was shown last: a roll or a step
 
 watch(allSteps, (now, before) => {
   if (now.length == before.length && now.every((step, i) => sameStep(step, before[i])))
@@ -735,18 +793,19 @@ watch(allSteps, (now, before) => {
   catchUp()
 })
 
-// a new roll: the dice spin, after any checkers still on their way
-watch(() => [dice.value, turns.value.length, phase.value], ([d, n, ph], [dBefore, nBefore]) => {
-  if (ph != "play" || STILL || state.value.over || (d == dBefore && n < nBefore))
-    return                                          // (taken back: the dice are simply shown)
+// a roll is shown: the dice spin, after any checkers still on their way
+function showRoll(n) {
+  if (STILL)
+    return
+  const item = { roll : n == 0 ? dice.value.first : rollOf(n), side : sideOf(n) }
   nextTick(() => {
-    queue.push({ roll : n == 0 ? d.first : rollOf(n), side : sideOf(n) })
+    queue.push(item)
     waiting.value++
     if (!diceView.value)
-      diceView.value = { side : sideOf(n), faces : diceToPlay(rollOf(n)) }
+      diceView.value = { side : item.side, faces : diceToPlay(item.roll) }
     catchUp()
   })
-})
+}
 
 const canMoveFrom = (p) => options.value.some((m) => m.from == p)
 
@@ -771,6 +830,7 @@ function undo() {
     return
   }
   turns.value = turns.value.slice(0, n)
+  rolledFor.value = n                               // the dice stay as they were rolled
   tell(t("Taken back.") + " " + t("You rolled {0}.", rollWords(roll.value)))
 }
 
@@ -797,7 +857,7 @@ function describeBoard() {
   return parts.join(" ")
 }
 
-const sayDice = () => say(playersTurn.value ? t("You rolled {0}.", rollWords(roll.value)) + (made.value.length ? " " + leftToPlay() : "") : t("It isn't your turn."))
+const sayDice = () => say(needRoll.value ? t("You haven't rolled yet.") : playersTurn.value ? t("You rolled {0}.", rollWords(roll.value)) + (made.value.length ? " " + leftToPlay() : "") : t("It isn't your turn."))
 const sayPips = () => say(t("You have {0} to go, and I have {1}.", pips(PLAYER), pips(COMPUTER)))
 // Explain: this screen's pages (explain/explain.js)
 function explain() {
@@ -828,7 +888,7 @@ const count = (side, point) => seenMen.value[side][point] - (drag.value?.moved &
 const countOn = (side, p) => count(side, side == PLAYER ? p : opposite(p))
 
 const shownDice = computed(() => {
-  if (state.value.over || (learning.value && !taught.value?.roll))
+  if (state.value.over || (learning.value && !taught.value?.roll) || (!learning.value && needRoll.value))
     return []
   const used = made.value.map((m) => m.die)
   return diceToPlay(roll.value).map((value) => {
@@ -915,7 +975,8 @@ const moveWords = [...numberVocabulary(24), BAR_WORD, OFF_WORD]
 const playChoices = computed(() => [
   ...tools.value,
   playDone,
-  ...(learning.value ? [] : [{ label : "Dice", action : sayDice }, { label : "Pips", action : sayPips }]),
+  ...(learning.value ? [] : [{ label : "Roll", words : ["roll", "shake"], action : () => rollNow() },
+                             { label : "Dice", action : sayDice }, { label : "Pips", action : sayPips }]),
   { label : "move", words : moveWords, action : heardMove },
 ])
 useChoices(() => phase.value == "menu" ? menuChoices : phase.value == "prefs" ? prefsChoices.value : playChoices.value, (text) => {
@@ -972,6 +1033,9 @@ onBeforeUnmount(() => { gameNumber++; stopSpeaking() })
 .tray { fill : transparent; }
 .point.target .tray { fill : rgba(255, 255, 255, 0.18); stroke : white; stroke-width : 3; stroke-dasharray : 6 5; }
 .lit { stroke : white; stroke-width : 4; }
+.roll_button { cursor : pointer; }
+.roll_button rect { fill : var(--gold); stroke : white; stroke-width : 3; }
+.roll_button text { fill : var(--navy); font-size : 30px; font-weight : 800; text-anchor : middle; }
 .die.used { opacity : 0.35; }
 .key { text-align : center; font-size : 0.95rem; }
 .dot { display : inline-block; width : 0.9em; height : 0.9em; border-radius : 50%; margin : 0 0.35em 0 0.9em; vertical-align : -0.08em; }
